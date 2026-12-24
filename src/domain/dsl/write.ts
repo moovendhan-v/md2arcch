@@ -1,0 +1,38 @@
+import type { Diagram, DiagramGroup, DiagramNode } from "./types";
+
+const clean = (s: string) => s.replace(/["\n\r{}[\]]/g, " ").trim();
+
+/** Make any string safe to use as a node id. */
+export const toId = (s: string) => {
+  const id = s.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "");
+  return /^[A-Za-z_]/.test(id) ? id : `n_${id}`;
+};
+
+/** Diagram model back to text; used by the code analyzers. */
+export function write(d: Diagram): string {
+  const out = [`diagram ${d.kind}`];
+  if (d.title) out.push(`title ${clean(d.title)}`);
+  out.push(`direction ${d.direction}`, "");
+
+  const node = (n: DiagramNode, pad: string) => {
+    const attrs = [n.icon && `icon: ${n.icon}`, n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`].filter(Boolean).join(", ");
+    const head = `${n.id} "${clean(n.label)}"${attrs ? ` [${attrs}]` : ""}`;
+    if (!n.fields) return void out.push(pad + head);
+    out.push(`${pad}entity ${head} {`);
+    for (const f of n.fields) out.push(`${pad}  ${[f.name, f.type, ...f.flags].join(" ")}`.trimEnd());
+    out.push(`${pad}}`);
+  };
+  const level = (parent: string | undefined, pad: string) => {
+    for (const g of d.groups.filter((g: DiagramGroup) => g.parent === parent)) {
+      out.push(`${pad}group ${g.id} "${clean(g.label)}" {`);
+      level(g.id, `${pad}  `);
+      out.push(`${pad}}`);
+    }
+    for (const n of d.nodes.filter((n) => n.parent === parent)) node(n, pad);
+  };
+  level(undefined, "");
+
+  if (d.edges.length) out.push("");
+  for (const e of d.edges) out.push(`${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}`);
+  return out.join("\n") + "\n";
+}
