@@ -10,6 +10,9 @@ export interface RepoLink {
   sha: string;
   /** Content as it is on GitHub. */
   saved: string;
+  /** With a pull request: the branch it merges into, while `branch` is its head. */
+  base?: string;
+  pull?: { number: number; url: string };
 }
 
 export interface Doc {
@@ -28,6 +31,7 @@ interface Documents {
   rename(id: string, name: string): void;
   remove(id: string): void;
   link(id: string, link: RepoLink): void;
+  unlink(id: string): void;
   /** Replace the content with what GitHub has now. */
   pull(id: string, link: RepoLink): void;
 }
@@ -53,6 +57,7 @@ export const useDocuments = create<Documents>()(
           return { docs, activeId: s.activeId === id ? docs[0].id : s.activeId };
         }),
       link: (id, link) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link } : d)) })),
+      unlink: (id) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link: undefined } : d)) })),
       pull: (id, link) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link, source: link.saved } : d)) })),
     }),
     // Rehydrated after mount so server and first client render match.

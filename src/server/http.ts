@@ -15,6 +15,10 @@ export const valid = {
     if (typeof v !== "string" || !v || v.length > 500 || v.split("/").some((s) => !s || s === "." || s === "..")) throw new BadRequest("Invalid file path");
     return v;
   },
+  branch(v: unknown): string {
+    if (typeof v !== "string" || !v || v.length > 200 || /[\s~^:?*[\\]|\.\.|\/\/|^[-/]|[/.]$|@\{/.test(v)) throw new BadRequest("Invalid branch name");
+    return v;
+  },
   text(v: unknown, name: string, max = 200): string {
     if (typeof v !== "string" || !v.trim() || v.length > max) throw new BadRequest(`Invalid ${name}`);
     return v;

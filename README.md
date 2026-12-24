@@ -27,6 +27,15 @@ whose callback URL is `<app URL>/api/auth/github/callback`.
 - **Icons** browses every icon and applies one to the current line.
 - Click a node or group in the preview to select its line.
 
+## GitHub sync
+
+- **Commit** writes to a branch. **Pull request** creates a branch, commits and opens a pull request;
+  later saves update it.
+- A rendered `.svg` is committed next to the `.arch` file (optional), so reviewers can see the change.
+- The bar above the editor shows when the file changed on GitHub. **Pull** takes the new version;
+  **Resolve** shows a diff when you also have local edits.
+- After a merge or close, **Switch to** the target branch carries on from there.
+
 ## The language
 
 ```

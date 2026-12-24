@@ -28,7 +28,7 @@ logos). No code or assets are taken from either. Folder layout follows
 | Canvas | Pan, zoom, fit, light/dark, click to jump to the line | Drag to adjust, highlight the node under the cursor |
 | Icons | Generic set + tech brand logos | AWS, Azure, GCP and Kubernetes vendor packs |
 | From code | package.json, docker compose, Prisma, GitHub Actions | Terraform, Kubernetes, SQL, OpenAPI, imports graph |
-| GitHub | OAuth, open and commit `.arch` files | Pull requests, diffs, webhooks, Action |
+| GitHub | OAuth, open, commit, pull requests, conflict diff, SVG alongside | Webhooks, Action, GitHub App |
 | Export | SVG, PNG | Markdown embed, share link, draw.io |
 | AI | none | Prompt to diagram, edit by instruction, explain repo |
 
@@ -70,17 +70,20 @@ TanStack Start, since Next.js is the framework.
 
 ## 5. GitHub sync
 
-**Now.** A document may hold a link: repository, branch, path and blob `sha`. Commit sends the
-`sha`, so GitHub rejects the write if the file changed since it was read. Reopening a file pulls the
-new version unless there are local edits.
+**Now.** A document may hold a link: repository, branch, path and blob `sha`.
+
+- A save is one commit (diagram and rendered SVG) made with the git data API. It is refused if the
+  file no longer has the expected `sha`, and the branch is only ever fast-forwarded.
+- A pull request gets its own branch; later saves update it until it is merged or closed.
+- Linked documents are checked against GitHub. Remote-only changes can be pulled; changes on both
+  sides are shown as a diff to choose from.
 
 **Next.**
-1. Commit to a new branch and open a pull request.
-2. Show the diff and let the user choose when local and remote both changed.
-3. A `md2arch` GitHub Action that renders `.arch` files to SVG, so READMEs stay current.
-4. Drift check: rerun an analyzer on each pull request and comment when the diagram no longer
+1. A `md2arch` GitHub Action that renders `.arch` files edited outside the app.
+2. Drift check: rerun an analyzer on each pull request and comment when the diagram no longer
    matches the code.
-5. Move from an OAuth App (`repo` scope, all repositories) to a GitHub App with access per
+3. Merge both sides line by line, instead of choosing one.
+4. Move from an OAuth App (`repo` scope, all repositories) to a GitHub App with access per
    repository. Do this before inviting outside users.
 
 ## 6. Roadmap
@@ -92,7 +95,7 @@ Each phase is usable on its own.
 | 0. Foundation ✅ | DSL, four diagram types, editor, export, three analyses, open/commit | Tests and build pass |
 | 1. Editor ✅ | Syntax colours, autocomplete for ids and icons, click-to-line, icon browser | A new user writes a diagram without reading the reference |
 | 2. Cloud | Vendor icon packs (check each licence), Terraform and Kubernetes analyzers | A real Terraform project renders readably |
-| 3. Sync | Pull requests, conflict view, Action, GitHub App | A diagram change is reviewed entirely on GitHub |
+| 3. Sync (pull requests ✅) | Pull requests and conflict view (done), Action, GitHub App | A diagram change is reviewed entirely on GitHub |
 | 4. AI | Prompt to DSL through one OpenAI-compatible endpoint (as in md2-slides), validated by the parser, rate limited | Output parses without manual fixes |
 | 5. Share | Read-only links, embeds, CLI, deploy | A link opens without signing in |
 
