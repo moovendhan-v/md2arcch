@@ -21,6 +21,16 @@ whose callback URL is `<app URL>/api/auth/github/callback`.
 | `npm run typecheck` / `lint` | TypeScript and ESLint |
 | `npm run build` | Production build |
 
+## Deploy to Cloudflare Workers
+
+`wrangler.jsonc` deploys a Worker named `md2arcch`. In Cloudflare's Git integration keep the build
+command `npm run build` and the deploy command `npx wrangler deploy`. From a terminal:
+`npm run deploy`.
+
+For GitHub sign-in, add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_SECRET` to the Worker
+under **Settings → Variables and Secrets** (the last two as secrets), and set the OAuth App's callback
+URL to `<worker URL>/api/auth/github/callback`.
+
 ## Editor
 
 - Suggestions appear as you type (node ids, icons, shapes); **Ctrl+Space** lists them on demand.
