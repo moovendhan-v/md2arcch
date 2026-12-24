@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Must match the Worker's name in the Cloudflare dashboard.
+  "name": "md2arcch",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-09-25",
+  "compatibility_flags": ["nodejs_compat"],
+  // Otherwise inline scripts (the theme loader) reference a `__name` helper the browser lacks.
+  "keep_names": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Keep variables set in the dashboard (the GitHub OAuth client id) across deploys.
+  "keep_vars": true,
+  "observability": {
+    "enabled": true
+  }
+}
