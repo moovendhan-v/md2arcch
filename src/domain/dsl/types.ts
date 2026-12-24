@@ -1,0 +1,60 @@
+export const KINDS = ["architecture", "flowchart", "erd", "sequence"] as const;
+export type DiagramKind = (typeof KINDS)[number];
+export type Direction = "right" | "down";
+export const SHAPES = ["box", "pill", "diamond", "cylinder"] as const;
+export type Shape = (typeof SHAPES)[number];
+
+export interface Field {
+  name: string;
+  type: string;
+  flags: string[];
+}
+
+export interface DiagramNode {
+  id: string;
+  label: string;
+  icon?: string;
+  shape: Shape;
+  color?: string;
+  /** Source line of the declaration, or of the first edge naming it. */
+  line?: number;
+  /** Id of the containing group. */
+  parent?: string;
+  /** ERD columns; only entities have them. */
+  fields?: Field[];
+}
+
+export interface DiagramGroup {
+  id: string;
+  label: string;
+  line?: number;
+  color?: string;
+  parent?: string;
+}
+
+export interface DiagramEdge {
+  from: string;
+  to: string;
+  label?: string;
+  dashed: boolean;
+  both: boolean;
+}
+
+export interface Diagram {
+  kind: DiagramKind;
+  title?: string;
+  direction: Direction;
+  nodes: DiagramNode[];
+  groups: DiagramGroup[];
+  edges: DiagramEdge[];
+}
+
+export interface Problem {
+  line: number;
+  message: string;
+}
+
+export interface ParseResult {
+  diagram: Diagram;
+  problems: Problem[];
+}

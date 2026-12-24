@@ -1,0 +1,143 @@
+import { KINDS, SHAPES, type Diagram, type DiagramKind, type DiagramNode, type Direction, type ParseResult, type Problem, type Shape } from "./types";
+
+const ID = String.raw`[A-Za-z_][\w.-]*?`;
+const ARROWS = ["<->", "-->", "->"] as const;
+const ARROW_SPLIT = /\s*(<->|-->|->)\s*/;
+
+/** Cut a `#` comment, ignoring `#` inside quotes or a colour value such as `#0ea5e9`. */
+export function stripComment(line: string): string {
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') quoted = !quoted;
+    else if (!quoted && line[i] === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      if (!/^#[0-9a-fA-F]{3,8}\b/.test(line.slice(i))) return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+function parseAttrs(raw: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (raw ?? "").split(",")) {
+    const i = part.indexOf(":");
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+export const DECL = new RegExp(String.raw`^(${ID})(?:\s+"([^"]*)")?(?:\s*\[([^\]]*)\])?\s*(\{)?$`);
+
+/** Text to diagram model. Never throws: bad lines are reported and skipped. */
+export function parse(source: string): ParseResult {
+  const diagram: Diagram = { kind: "architecture", direction: "right", nodes: [], groups: [], edges: [] };
+  const problems: Problem[] = [];
+  const nodes = new Map<string, DiagramNode>();
+  /** Nodes that only appeared in an edge so far; a later declaration may still place them. */
+  const implicit = new Set<string>();
+  const groupIds = new Set<string>();
+  const stack: string[] = [];
+  let entity: DiagramNode | null = null;
+
+  let current = 0;
+  const ensure = (id: string): DiagramNode => {
+    let n = nodes.get(id);
+    if (!n) {
+      n = { id, label: id, shape: "box", line: current };
+      nodes.set(id, n);
+      implicit.add(id);
+    }
+    return n;
+  };
+
+  source.split("\n").forEach((raw, index) => {
+    current = index + 1;
+    const line = stripComment(raw).trim();
+    const report = (message: string) => problems.push({ line: index + 1, message });
+    if (!line) return;
+
+    if (entity) {
+      if (line === "}") {
+        entity = null;
+        return;
+      }
+      const [name, type = "", ...flags] = line.split(/\s+/);
+      entity.fields!.push({ name, type, flags });
+      return;
+    }
+
+    if (line === "}") {
+      if (!stack.pop()) report("Unmatched }");
+      return;
+    }
+
+    const directive = /^(diagram|title|direction)\s+(.+)$/.exec(line);
+    if (directive && !ARROWS.some((a) => line.includes(a))) {
+      const [, key, value] = directive;
+      if (key === "title") diagram.title = value.replace(/^"|"$/g, "");
+      else if (key === "diagram") {
+        if ((KINDS as readonly string[]).includes(value)) diagram.kind = value as DiagramKind;
+        else report(`Unknown diagram type "${value}". Use ${KINDS.join(", ")}.`);
+      } else if (value === "right" || value === "down") diagram.direction = value as Direction;
+      else report('Direction must be "right" or "down"');
+      return;
+    }
+
+    const block = /^(group|entity)\s+(.+)$/.exec(line);
+    if (block && !ARROW_SPLIT.test(block[2])) {
+      const m = DECL.exec(block[2]);
+      if (!m || !m[4]) return report(`Expected: ${block[1]} id "Label" {`);
+      const [, id, label, attrText] = m;
+      const attrs = parseAttrs(attrText);
+      if (block[1] === "group") {
+        if (groupIds.has(id) || (nodes.has(id) && !implicit.has(id))) return report(`"${id}" is already used`);
+        nodes.delete(id);
+        implicit.delete(id);
+        groupIds.add(id);
+        diagram.groups.push({ id, line: current, label: label ?? id, color: attrs.color, parent: stack.at(-1) });
+        stack.push(id);
+      } else {
+        if (groupIds.has(id)) return report(`"${id}" is already a group`);
+        const n = ensure(id);
+        implicit.delete(id);
+        Object.assign(n, { line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), fields: n.fields ?? [] });
+        entity = n;
+      }
+      return;
+    }
+
+    if (ARROW_SPLIT.test(line.replace(/"[^"]*"/g, '""'))) {
+      const colon = line.indexOf(":");
+      const chain = colon < 0 ? line : line.slice(0, colon);
+      const label = colon < 0 ? undefined : line.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
+      const parts = chain.trim().split(ARROW_SPLIT);
+      const ids = parts.filter((_, i) => i % 2 === 0);
+      if (ids.length < 2 || ids.some((id) => !new RegExp(`^${ID}$`).test(id))) return report("Expected: from -> to : label");
+      for (const id of ids) if (!groupIds.has(id)) ensure(id);
+      for (let i = 0; i + 1 < ids.length; i++) {
+        const arrow = parts[i * 2 + 1];
+        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->" });
+      }
+      return;
+    }
+
+    const m = DECL.exec(line);
+    if (!m || m[4]) return report("Could not read this line");
+    const [, id, label, attrText] = m;
+    if (groupIds.has(id)) return report(`"${id}" is already a group`);
+    const attrs = parseAttrs(attrText);
+    if (attrs.shape && !(SHAPES as readonly string[]).includes(attrs.shape)) report(`Unknown shape "${attrs.shape}". Use ${SHAPES.join(", ")}.`);
+    const n = ensure(id);
+    implicit.delete(id);
+    n.line = current;
+    n.label = label ?? n.label;
+    n.icon = attrs.icon ?? n.icon;
+    n.color = attrs.color ?? n.color;
+    if ((SHAPES as readonly string[]).includes(attrs.shape)) n.shape = attrs.shape as Shape;
+    n.parent = stack.at(-1) ?? n.parent;
+  });
+
+  if (stack.length || entity) problems.push({ line: source.split("\n").length, message: "Missing closing }" });
+  // An edge may name a group before the group is declared.
+  diagram.nodes = [...nodes.values()].filter((n) => !groupIds.has(n.id));
+  return { diagram, problems };
+}
