@@ -16,6 +16,8 @@ export interface DiagramNode {
   icon?: string;
   shape: Shape;
   color?: string;
+  /** Source line of the declaration, or of the first edge naming it. */
+  line?: number;
   /** Id of the containing group. */
   parent?: string;
   /** ERD columns; only entities have them. */
@@ -25,6 +27,7 @@ export interface DiagramNode {
 export interface DiagramGroup {
   id: string;
   label: string;
+  line?: number;
   color?: string;
   parent?: string;
 }

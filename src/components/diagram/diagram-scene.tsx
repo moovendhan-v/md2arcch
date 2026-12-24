@@ -14,7 +14,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
 
   if (n.fields) {
     return (
-      <g>
+      <g data-line={n.line} className="cursor-pointer">
         <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={8} {...box} />
         <path d={`M ${n.x} ${n.y + HEADER} h ${n.width}`} stroke={stroke} />
         {n.icon && <NodeIcon name={n.icon} x={n.x + 10} y={n.y + 7} color={n.color ?? p.accent} />}
@@ -31,7 +31,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
 
   const textX = n.icon ? cx + 14 : cx;
   return (
-    <g>
+    <g data-line={n.line} className="cursor-pointer">
       {n.shape === "diamond" ? (
         <path d={`M ${cx} ${n.y} L ${n.x + n.width} ${cy} L ${cx} ${n.y + n.height} L ${n.x} ${cy} Z`} {...box} />
       ) : n.shape === "cylinder" ? (
@@ -58,7 +58,7 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
         </marker>
       </defs>
       {scene.groups.map((g) => (
-        <g key={g.id}>
+        <g key={g.id} data-line={g.line} className="cursor-pointer">
           <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={14} fill={g.color ?? p.group} fillOpacity={g.color ? 0.08 : 0.6} stroke={g.color ?? p.border} strokeDasharray="5 4" />
           <text x={g.x + 16} y={g.y + 24} fontSize={12} fontWeight={600} fill={g.color ?? p.muted}>{g.label}</text>
         </g>

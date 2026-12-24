@@ -21,6 +21,12 @@ whose callback URL is `<app URL>/api/auth/github/callback`.
 | `npm run typecheck` / `lint` | TypeScript and ESLint |
 | `npm run build` | Production build |
 
+## Editor
+
+- Suggestions appear as you type (node ids, icons, shapes); **Ctrl+Space** lists them on demand.
+- **Icons** browses every icon and applies one to the current line.
+- Click a node or group in the preview to select its line.
+
 ## The language
 
 ```

@@ -8,7 +8,7 @@ import { Header } from "@/components/shell/header";
 import { Sidebar } from "@/components/shell/sidebar";
 import { PALETTES } from "@/domain/render/palette";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
-import { CodeEditor } from "@/features/editor/code-editor";
+import { CodeEditor, type EditorHandle } from "@/features/editor/code-editor";
 import { download, toPng, toSvg } from "@/features/export/export";
 import { CommitDialog } from "@/features/github/commit-dialog";
 import { OpenDialog } from "@/features/github/open-dialog";
@@ -36,6 +36,7 @@ function Studio() {
   const { resolvedTheme } = useTheme();
   const palette = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
   const content = useRef<SVGGElement>(null);
+  const editor = useRef<EditorHandle>(null);
   const [dialog, setDialog] = useState<"analyze" | "open" | "commit" | null>(null);
   const toggle = (name: typeof dialog) => (open: boolean) => setDialog(open ? name : null);
 
@@ -60,10 +61,10 @@ function Studio() {
         <Sidebar />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
           <section aria-label="Editor" className="h-2/5 min-h-0 border-b lg:h-full lg:w-[38%] lg:border-r lg:border-b-0">
-            <CodeEditor value={doc.source} problems={error ? [...problems, { line: 1, message: error }] : problems} onChange={setSource} />
+            <CodeEditor key={doc.id} ref={editor} value={doc.source} problems={error ? [...problems, { line: 1, message: error }] : problems} onChange={setSource} />
           </section>
           <section aria-label="Preview" className="min-h-0 min-w-0 flex-1">
-            {scene && <Canvas scene={scene} palette={palette} fitKey={shown.id} contentRef={content} />}
+            {scene && <Canvas scene={scene} palette={palette} fitKey={shown.id} contentRef={content} onPick={(line) => editor.current?.goTo(line)} />}
           </section>
         </main>
       </div>

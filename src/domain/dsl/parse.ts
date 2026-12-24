@@ -5,7 +5,7 @@ const ARROWS = ["<->", "-->", "->"] as const;
 const ARROW_SPLIT = /\s*(<->|-->|->)\s*/;
 
 /** Cut a `#` comment, ignoring `#` inside quotes or a colour value such as `#0ea5e9`. */
-function stripComment(line: string): string {
+export function stripComment(line: string): string {
   let quoted = false;
   for (let i = 0; i < line.length; i++) {
     if (line[i] === '"') quoted = !quoted;
@@ -25,7 +25,7 @@ function parseAttrs(raw: string | undefined): Record<string, string> {
   return out;
 }
 
-const DECL = new RegExp(String.raw`^(${ID})(?:\s+"([^"]*)")?(?:\s*\[([^\]]*)\])?\s*(\{)?$`);
+export const DECL = new RegExp(String.raw`^(${ID})(?:\s+"([^"]*)")?(?:\s*\[([^\]]*)\])?\s*(\{)?$`);
 
 /** Text to diagram model. Never throws: bad lines are reported and skipped. */
 export function parse(source: string): ParseResult {
@@ -38,10 +38,11 @@ export function parse(source: string): ParseResult {
   const stack: string[] = [];
   let entity: DiagramNode | null = null;
 
+  let current = 0;
   const ensure = (id: string): DiagramNode => {
     let n = nodes.get(id);
     if (!n) {
-      n = { id, label: id, shape: "box" };
+      n = { id, label: id, shape: "box", line: current };
       nodes.set(id, n);
       implicit.add(id);
     }
@@ -49,6 +50,7 @@ export function parse(source: string): ParseResult {
   };
 
   source.split("\n").forEach((raw, index) => {
+    current = index + 1;
     const line = stripComment(raw).trim();
     const report = (message: string) => problems.push({ line: index + 1, message });
     if (!line) return;
@@ -91,13 +93,13 @@ export function parse(source: string): ParseResult {
         nodes.delete(id);
         implicit.delete(id);
         groupIds.add(id);
-        diagram.groups.push({ id, label: label ?? id, color: attrs.color, parent: stack.at(-1) });
+        diagram.groups.push({ id, line: current, label: label ?? id, color: attrs.color, parent: stack.at(-1) });
         stack.push(id);
       } else {
         if (groupIds.has(id)) return report(`"${id}" is already a group`);
         const n = ensure(id);
         implicit.delete(id);
-        Object.assign(n, { label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), fields: n.fields ?? [] });
+        Object.assign(n, { line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), fields: n.fields ?? [] });
         entity = n;
       }
       return;
@@ -126,6 +128,7 @@ export function parse(source: string): ParseResult {
     if (attrs.shape && !(SHAPES as readonly string[]).includes(attrs.shape)) report(`Unknown shape "${attrs.shape}". Use ${SHAPES.join(", ")}.`);
     const n = ensure(id);
     implicit.delete(id);
+    n.line = current;
     n.label = label ?? n.label;
     n.icon = attrs.icon ?? n.icon;
     n.color = attrs.color ?? n.color;

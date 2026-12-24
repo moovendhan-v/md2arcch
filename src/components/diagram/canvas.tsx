@@ -10,10 +10,20 @@ import { DiagramScene } from "./diagram-scene";
 const clamp = (z: number) => Math.min(3, Math.max(0.1, z));
 
 /** Pan by dragging, zoom with the wheel. Refits when `fitKey` changes. */
-export function Canvas({ scene, palette, fitKey, contentRef }: { scene: Scene; palette: Palette; fitKey: string; contentRef: Ref<SVGGElement> }) {
+interface Props {
+  scene: Scene;
+  palette: Palette;
+  fitKey: string;
+  contentRef: Ref<SVGGElement>;
+  /** A node or group was clicked (not dragged). */
+  onPick(line: number): void;
+}
+
+export function Canvas({ scene, palette, fitKey, contentRef, onPick }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, z: 1 });
   const drag = useRef<{ x: number; y: number } | null>(null);
+  const press = useRef<{ x: number; y: number; line: number } | null>(null);
   const size = useRef(scene);
   useEffect(() => {
     size.current = scene;
@@ -67,6 +77,9 @@ export function Canvas({ scene, palette, fitKey, contentRef }: { scene: Scene; p
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = { x: e.clientX, y: e.clientY };
+          // Read the target now: pointer capture makes later events target the svg.
+          const line = (e.target as Element).closest("[data-line]")?.getAttribute("data-line");
+          press.current = e.button === 0 && line ? { x: e.clientX, y: e.clientY, line: Number(line) } : null;
         }}
         onPointerMove={(e) => {
           if (!drag.current) return;
@@ -75,7 +88,14 @@ export function Canvas({ scene, palette, fitKey, contentRef }: { scene: Scene; p
           drag.current = { x: e.clientX, y: e.clientY };
           setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={(e) => {
+          drag.current = null;
+          const p = press.current;
+          if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) onPick(p.line);
+          press.current = null;
+        }}
+        // Keep the focus that a click moves to the editor.
+        onMouseDown={(e) => e.preventDefault()}
         onPointerCancel={() => (drag.current = null)}
       >
         <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.z})`}>

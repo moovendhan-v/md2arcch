@@ -15,7 +15,7 @@ describe("parse", () => {
       api --> queue
     `);
     expect(problems).toEqual([]);
-    expect(diagram.groups).toEqual([{ id: "cloud", label: "Cloud", color: "#0ea5e9", parent: undefined }]);
+    expect(diagram.groups).toEqual([{ id: "cloud", label: "Cloud", color: "#0ea5e9", parent: undefined, line: 2 }]);
     expect(diagram.nodes.find((n) => n.id === "api")).toMatchObject({ label: "API: v2", parent: "cloud", icon: "nodejs" });
     expect(diagram.edges.map((e) => [e.from, e.to, e.label, e.dashed, e.both])).toEqual([
       ["web", "api", "SQL", false, false],

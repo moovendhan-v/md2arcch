@@ -24,8 +24,8 @@ logos). No code or assets are taken from either. Folder layout follows
 | Area | v0.1 (in this repo) | Later |
 | --- | --- | --- |
 | Diagram types | Architecture, flowchart, ERD, sequence | BPMN, C4 levels, mind map |
-| Editor | Text editor, live preview, line errors | Syntax colours, autocomplete, format |
-| Canvas | Pan, zoom, fit, light/dark | Drag to adjust, click a node to jump to its line |
+| Editor | Syntax colours, autocomplete, icon browser, line errors | Format, find and replace |
+| Canvas | Pan, zoom, fit, light/dark, click to jump to the line | Drag to adjust, highlight the node under the cursor |
 | Icons | Generic set + tech brand logos | AWS, Azure, GCP and Kubernetes vendor packs |
 | From code | package.json, docker compose, Prisma, GitHub Actions | Terraform, Kubernetes, SQL, OpenAPI, imports graph |
 | GitHub | OAuth, open and commit `.arch` files | Pull requests, diffs, webhooks, Action |
@@ -90,7 +90,7 @@ Each phase is usable on its own.
 | Phase | Scope | Done when |
 | --- | --- | --- |
 | 0. Foundation ✅ | DSL, four diagram types, editor, export, three analyses, open/commit | Tests and build pass |
-| 1. Editor | Syntax colours, autocomplete for ids and icons, click-to-line, icon browser | A new user writes a diagram without reading the reference |
+| 1. Editor ✅ | Syntax colours, autocomplete for ids and icons, click-to-line, icon browser | A new user writes a diagram without reading the reference |
 | 2. Cloud | Vendor icon packs (check each licence), Terraform and Kubernetes analyzers | A real Terraform project renders readably |
 | 3. Sync | Pull requests, conflict view, Action, GitHub App | A diagram change is reviewed entirely on GitHub |
 | 4. AI | Prompt to DSL through one OpenAI-compatible endpoint (as in md2-slides), validated by the parser, rate limited | Output parses without manual fixes |
