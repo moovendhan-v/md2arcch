@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icons": "node scripts/build-cloud-icons.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
@@ -32,11 +33,16 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "@threeveloper/azure-react-icons": "^1.1.1",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "aws-icons": "^3.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "gcp-icons": "^1.0.6",
+    "kubernetes-icons": "^1.0.4",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"

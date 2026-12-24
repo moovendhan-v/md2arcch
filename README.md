@@ -57,7 +57,9 @@ web -> db
 - Groups nest. An edge may point at a group.
 - ERD: `entity id "Label" { column type flags }`, one column per line.
 - Sequence: nodes are participants and edges are messages, in order.
-- Icon names are listed in [`src/domain/icons/registry.ts`](src/domain/icons/registry.ts).
+- Icons: line icons (`database`, `queue`), brand logos (`postgres`, `nextjs`) and cloud icons with a
+  vendor prefix (`aws-lambda`, `azure-functions`, `gcp-cloud-run`, `k8s-pod`). Browse them with
+  **Icons** in the editor. Sources and terms: [docs/ICONS.md](docs/ICONS.md).
 
 ## From a repository
 
@@ -66,3 +68,8 @@ web -> db
 | Architecture | `package.json` dependencies and docker compose services |
 | Data model | `*.prisma` |
 | CI/CD | `.github/workflows` |
+| Terraform | `*.tf`: resources and modules, VPC and subnet nesting, references, IAM access |
+| Kubernetes | Manifests: ingress to service to workload, config, secrets, volumes, autoscalers |
+
+Both read at most 60 files. Terraform variables and locals are not evaluated, and Helm templates are
+skipped. Signed out, GitHub allows 60 requests an hour, so sign in for larger repositories.

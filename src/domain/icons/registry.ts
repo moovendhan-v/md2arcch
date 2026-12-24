@@ -9,6 +9,10 @@ import {
   siPrisma, siPython, siRabbitmq, siReact, siRedis, siRust, siSentry, siSpring, siSqlite, siStripe, siSupabase, siSvelte,
   siTailwindcss, siTerraform, siTypescript, siVercel, siVuedotjs, type SimpleIcon,
 } from "simple-icons";
+import cloud from "@/data/cloud-icons.generated.json";
+
+/** AWS, Azure, Google Cloud and Kubernetes icons, drawn in the vendor's colours. */
+export const CLOUD: Record<string, { viewBox: string; body: string }> = cloud;
 
 export const GENERIC: Record<string, LucideIcon> = {
   box: Box, services: Boxes, ai: Brain, cloud: Cloud, compute: Cpu, database: Database, file: FileText, web: Globe,
@@ -27,4 +31,4 @@ export const BRANDS: Record<string, SimpleIcon> = {
   tailwind: siTailwindcss, terraform: siTerraform, typescript: siTypescript, vercel: siVercel, vue: siVuedotjs,
 };
 
-export const ICON_NAMES = [...Object.keys(GENERIC), ...Object.keys(BRANDS)];
+export const ICON_NAMES = [...Object.keys(GENERIC), ...Object.keys(BRANDS), ...Object.keys(CLOUD)];

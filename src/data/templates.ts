@@ -34,6 +34,37 @@ worker -> db
 `,
   },
   {
+    id: "aws",
+    name: "AWS serverless",
+    source: `diagram architecture
+title Serverless API
+
+user "Users" [icon: users]
+
+group aws "AWS" [color: #ed7100] {
+  cdn "CloudFront" [icon: aws-cloudfront]
+  site "Static site" [icon: aws-s3]
+  api "API Gateway" [icon: aws-api-gateway]
+  auth "Cognito" [icon: aws-cognito]
+  fn "Orders function" [icon: aws-lambda]
+  table "Orders table" [icon: aws-dynamodb]
+  queue "Order events" [icon: aws-sqs]
+  mailer "Mailer function" [icon: aws-lambda]
+  ses "SES" [icon: aws-ses]
+}
+
+user -> cdn : HTTPS
+cdn -> site
+user -> api
+api -> auth : verify
+api -> fn
+fn -> table
+fn --> queue : publish
+queue --> mailer
+mailer -> ses
+`,
+  },
+  {
     id: "flowchart",
     name: "Flowchart",
     source: `diagram flowchart

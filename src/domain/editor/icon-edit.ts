@@ -31,9 +31,11 @@ export function iconEdit(source: string, caret: number, icon: string): Edit {
   }
 
   const taken = new Set(parse(source).diagram.nodes.map((n) => n.id));
-  let id = icon;
-  for (let i = 2; taken.has(id); i++) id = `${icon}${i}`;
+  // "aws-lambda" becomes a node called lambda.
+  const name = icon.replace(/^(aws|azure|gcp|k8s)-/, "");
+  let id = name;
+  for (let i = 2; taken.has(id); i++) id = `${name}${i}`;
   const pad = body.endsWith("{") ? `${indent}  ` : indent;
-  const node = `${pad}${id} "${icon[0].toUpperCase()}${icon.slice(1)}" [icon: ${icon}]`;
+  const node = `${pad}${id} "${name[0].toUpperCase()}${name.slice(1)}" [icon: ${icon}]`;
   return line.trim() ? { from: to, to, text: `\n${node}` } : { from, to, text: node };
 }

@@ -26,7 +26,8 @@ describe("highlightLine", () => {
 
 describe("complete", () => {
   it("offers icons, shapes and attribute names inside brackets", () => {
-    expect(labels("a [icon: post|")).toEqual(["postgres"]);
+    expect(labels("a [icon: post|")).toEqual(["postgres", "azure-postgresql"]);
+    expect(labels("a [icon: lamb|")).toEqual(["aws-lambda"]);
     expect(labels("a [shape: |")).toContain("diamond");
     expect(labels("a [icon: x, |")).toEqual(["icon", "shape", "color"]);
     expect(labels("a [color: |")).toEqual([]);
@@ -65,6 +66,7 @@ describe("iconEdit", () => {
   it("otherwise adds a node with a free id", () => {
     expect(apply("redis -> a|")).toBe('redis -> a\nredis2 "Redis" [icon: redis]');
     expect(apply("group g {|\n}")).toBe('group g {\n  redis "Redis" [icon: redis]\n}');
+    expect(apply("x -> y|", "aws-lambda")).toBe('x -> y\nlambda "Lambda" [icon: aws-lambda]');
     for (const text of ["title X|", "|"]) expect(parse(apply(text)).problems).toEqual([]);
   });
 });

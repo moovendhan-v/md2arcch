@@ -1,4 +1,4 @@
-import { HEADER, ROW, textWidth } from "@/domain/layout/size";
+import { HEADER, iconSize, ROW, textWidth } from "@/domain/layout/size";
 import type { Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
@@ -29,7 +29,8 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
     );
   }
 
-  const textX = n.icon ? cx + 14 : cx;
+  const size = n.icon ? iconSize(n.icon) : 0;
+  const textX = n.icon ? cx + (size + 8) / 2 : cx;
   return (
     <g data-line={n.line} className="cursor-pointer">
       {n.shape === "diamond" ? (
@@ -42,7 +43,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
       ) : (
         <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={n.shape === "pill" ? n.height / 2 : 10} {...box} />
       )}
-      {n.icon && <NodeIcon name={n.icon} x={textX - textWidth(n.label) / 2 - 28} y={cy - (n.shape === "cylinder" ? 4 : 10)} color={n.color ?? p.accent} />}
+      {n.icon && <NodeIcon name={n.icon} size={size} x={textX - textWidth(n.label) / 2 - size - 8} y={cy - size / 2 + (n.shape === "cylinder" ? 6 : 0)} color={n.color ?? p.accent} />}
       <text x={textX} y={cy + (n.shape === "cylinder" ? 11 : 4.5)} textAnchor="middle" fontSize={13} fontWeight={500} fill={p.text}>{n.label}</text>
     </g>
   );

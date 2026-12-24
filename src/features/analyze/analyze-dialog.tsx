@@ -16,6 +16,8 @@ const INFO: Record<Analysis, [name: string, reads: string]> = {
   architecture: ["Architecture", "package.json files and docker compose"],
   erd: ["Data model", "Prisma schema files"],
   pipeline: ["CI/CD", "GitHub Actions workflows"],
+  terraform: ["Terraform", "*.tf files: resources, modules and what they refer to"],
+  kubernetes: ["Kubernetes", "YAML manifests: ingresses, services, workloads and configuration"],
 };
 
 export function AnalyzeDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
@@ -48,9 +50,9 @@ export function AnalyzeDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <Label htmlFor="repo">Repository</Label>
           <Input id="repo" placeholder="owner/name or GitHub URL" value={repo} onChange={(e) => setRepo(e.target.value)} />
           <Tabs value={kind} onValueChange={(v) => setKind(v as Analysis)}>
-            <TabsList>
+            <TabsList className="grid h-auto! w-full grid-cols-3 gap-0.5">
               {ANALYSES.map((a) => (
-                <TabsTrigger key={a} value={a}>{INFO[a][0]}</TabsTrigger>
+                <TabsTrigger key={a} value={a} className="h-7">{INFO[a][0]}</TabsTrigger>
               ))}
             </TabsList>
           </Tabs>

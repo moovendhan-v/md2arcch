@@ -5,7 +5,7 @@ export interface RepoSource {
   read(path: string): Promise<string>;
 }
 
-export const ANALYSES = ["architecture", "erd", "pipeline"] as const;
+export const ANALYSES = ["architecture", "erd", "pipeline", "terraform", "kubernetes"] as const;
 export type Analysis = (typeof ANALYSES)[number];
 
 export interface AnalysisResult {
