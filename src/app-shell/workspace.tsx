@@ -32,6 +32,7 @@ import { CommitDialog } from "@/features/github/commit-dialog";
 import { DiffView } from "@/features/github/diff-view";
 import { OpenDialog } from "@/features/github/open-dialog";
 import { SyncBar } from "@/features/github/sync-bar";
+import { useFileLink } from "@/features/github/use-file-link";
 import { useRepoIcons } from "@/features/github/use-repo-icons";
 import { useSync } from "@/features/github/use-sync";
 import { HelpDialog } from "@/features/help/help-dialog";
@@ -98,15 +99,16 @@ function Studio() {
   const { resolvedTheme, setTheme } = useTheme();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me }).data;
   const signedIn = !!me?.user;
+  const linked = useFileLink(me);
   const sync = useSync(space, text, signedIn);
   useRepoIcons(doc, space, signedIn);
   const palette = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
   const content = useRef<SVGGElement>(null);
   const editor = useRef<EditorHandle>(null);
-  // A new visitor chooses what to start from.
-  const [welcome, setWelcome] = useState(!welcomed);
+  // A new visitor chooses what to start from, unless a link did.
+  const [welcome, setWelcome] = useState(!welcomed && !linked);
   const [message, setMessage] = useState<string>();
-  const [dialog, setDialog] = useState<DialogName | null>(welcomed ? null : "new");
+  const [dialog, setDialog] = useState<DialogName | null>(welcomed || linked ? null : "new");
   useEffect(() => setUi({ welcomed: true }), [setUi]);
   const [target, setTarget] = useState<Target>({ page: false });
   const create = (next: Partial<Target> = {}) => {
