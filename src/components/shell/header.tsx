@@ -41,7 +41,7 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
 
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-background px-2 py-2 sm:px-3">
-      <Button variant="ghost" size="icon-sm" aria-label="Show or hide diagrams" title="Diagrams" onClick={onMenu}><Menu /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label="Show or hide the sidebar" title="Services and diagrams" onClick={onMenu}><Menu /></Button>
       <strong className="flex items-center gap-1.5 text-sm max-sm:hidden">
         <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
           <rect width="24" height="24" rx="7" className="fill-primary" />

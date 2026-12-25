@@ -93,7 +93,7 @@ export function parse(source: string): ParseResult {
         nodes.delete(id);
         implicit.delete(id);
         groupIds.add(id);
-        diagram.groups.push({ id, line: current, label: label ?? id, color: attrs.color, parent: stack.at(-1) });
+        diagram.groups.push({ id, line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1) });
         stack.push(id);
       } else {
         if (groupIds.has(id)) return report(`"${id}" is already a group`);

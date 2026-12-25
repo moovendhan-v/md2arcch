@@ -49,7 +49,8 @@ export const useDocuments = create<Documents>()(
       select: (activeId) => set({ activeId }),
       add: (doc) => {
         const id = crypto.randomUUID();
-        set((s) => ({ docs: [...s.docs, { ...doc, id }], activeId: id }));
+        // The untouched first diagram makes room for the one that was chosen.
+        set((s) => ({ docs: [...s.docs.filter((d) => d.id !== first.id || d.source !== first.source || d.link), { ...doc, id }], activeId: id }));
       },
       setSource: (source) => set((s) => ({ docs: s.docs.map((d) => (d.id === s.activeId ? { ...d, source } : d)) })),
       rename: (id, name) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, name } : d)) })),

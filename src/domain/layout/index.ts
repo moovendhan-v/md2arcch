@@ -10,7 +10,7 @@ const TITLE = 40;
 
 export async function layout(d: Diagram): Promise<Scene> {
   const scene = d.kind === "sequence" ? layoutSequence(d) : await layoutGraph(d);
-  if (!d.title || !scene.nodes.length) return scene;
+  if (!d.title || (!scene.nodes.length && !scene.groups.length)) return scene;
   // Make room for the title above the drawing.
   const down = <T extends { y: number }>(p: T): T => ({ ...p, y: p.y + TITLE });
   return {

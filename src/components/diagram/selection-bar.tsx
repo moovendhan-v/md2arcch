@@ -1,26 +1,35 @@
 "use client";
 
-import { ArrowLeftRight, Circle, Code2, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Check, RectangleHorizontal } from "lucide-react";
+import { ArrowLeftRight, Circle, Code2, Copy, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Check, RectangleHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { Service } from "@/data/services";
 import type { DiagramKind, Shape } from "@/domain/dsl/types";
-import type { EdgeLook, Look } from "@/domain/editor/node-edit";
+import { isCard } from "@/domain/layout/size";
+import type { EdgeLook, Look, Place } from "@/domain/editor/node-edit";
 import type { Box, Scene } from "@/domain/layout/types";
 import { SWATCHES } from "@/domain/render/palette";
 import type { Selection } from "./selection";
 
 /** What the canvas can do to the diagram. */
 export interface CanvasActions {
-  add(look: Look, from?: string): void;
-  addGroup(around?: string): void;
+  /** Add a service, or a boundary, and select it. */
+  add(service: Service, place: Place): void;
+  /** Put a service in the middle of a connection. */
+  insert(edge: number, service: Service): void;
+  /** Turn a node into another service. */
+  replace(id: string, service: Service): void;
+  /** Draw a boundary around nodes or a group. */
+  wrap(ids: string[], boundary: Service): void;
+  duplicate(id: string): void;
   connect(from: string, to: string): void;
   rename(id: string, label: string): void;
   style(selection: Selection, look: Look): void;
   moveTo(id: string, group: string | null): void;
   edge(index: number, look: EdgeLook): void;
-  remove(selection: Selection): void;
-  pickIcon(): void;
+  /** Deleting a group keeps what is in it, unless `deep`. */
+  remove(selection: Selection, deep?: boolean): void;
   showCode(selection: Selection): void;
 }
 
@@ -32,18 +41,29 @@ const SHAPES: [Shape, string, typeof Square][] = [
 ];
 
 /** A floating bar above a box on the canvas, or below it when there is no room. */
-export function Anchored({ box, label, children }: { box: Box; label: string; children: ReactNode }) {
+export function Anchored({ box, label, plain, children }: { box: Box; label: string; plain?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!;
     const area = el.offsetParent as HTMLElement;
-    const x = Math.max(8, Math.min(box.x + box.width / 2 - el.offsetWidth / 2, area.clientWidth - el.offsetWidth - 8));
-    const above = box.y - el.offsetHeight - 12;
-    const y = above >= 8 ? above : Math.min(box.y + box.height + 40, area.clientHeight - el.offsetHeight - 64);
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const clamp = (v: number, size: number, room: number) => Math.max(8, Math.min(v, room - size - 8));
+    let x = clamp(box.x + box.width / 2 - w / 2, w, area.clientWidth);
+    let y = box.y - h - 12;
+    if (plain) {
+      y = box.y + box.height + 8;
+      if (y + h > area.clientHeight - 8) {
+        // No room below: beside it, so that it stays in sight.
+        y = clamp(box.y, h, area.clientHeight);
+        const right = box.x + box.width + 28;
+        x = right + w < area.clientWidth ? right : clamp(box.x - w - 12, w, area.clientWidth);
+      }
+    } else if (y < 8) y = Math.min(box.y + box.height + 40, area.clientHeight - h - 64);
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   });
   return (
-    <div ref={ref} role="toolbar" aria-label={label} className="absolute top-0 left-0 z-10 flex max-w-[calc(100%-16px)] items-center gap-0.5 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg max-sm:[&_button]:size-9">
+    <div ref={ref} role={plain ? undefined : "toolbar"} aria-label={plain ? undefined : label} className={plain ? "absolute top-0 left-0 z-30" : "absolute top-0 left-0 z-10 flex max-w-[calc(100%-16px)] items-center gap-0.5 rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg max-sm:[&_button]:min-h-9 max-sm:[&_button]:min-w-9"}>
       {children}
     </div>
   );
@@ -100,9 +120,53 @@ function EdgeLabel({ value, onSave }: { value: string; onSave(v: string): void }
   );
 }
 
-export function SelectionBar({ scene, kind, selection, box, actions, onRename }: { scene: Scene; kind: DiagramKind; selection: Selection; box: Box; actions: CanvasActions; onRename(): void }) {
+interface Props {
+  scene: Scene;
+  kind: DiagramKind;
+  selection: Selection;
+  box: Box;
+  actions: CanvasActions;
+  onRename(): void;
+  /** Ask for a service to put after, in, or in place of what is selected. */
+  onAsk(what: "inside" | "between" | "replace" | "wrap"): void;
+}
+
+/** Groups that something can move to, and a way out of the one it is in. */
+function MoveMenu({ id, scene, parent, actions, onWrap }: { id: string; scene: Scene; parent?: string; actions: CanvasActions; onWrap(): void }) {
+  const within = (g: string | undefined): boolean => !!g && (g === id || within(scene.groups.find((x) => x.id === g)?.parent));
+  const targets = scene.groups.filter((g) => g.id !== parent && !within(g.id));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label="Boundary" title="Boundary"><Group /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-auto max-w-64">
+        <DropdownMenuItem onSelect={() => setTimeout(onWrap, 50)}><Plus /> Draw a boundary around it…</DropdownMenuItem>
+        {(parent || targets.length > 0) && <DropdownMenuSeparator />}
+        {targets.map((g) => (
+          <DropdownMenuItem key={g.id} onSelect={() => actions.moveTo(id, g.id)}><FolderInput /> Move to {g.label}</DropdownMenuItem>
+        ))}
+        {parent && <DropdownMenuItem onSelect={() => actions.moveTo(id, null)}><FolderOutput /> Move out</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function SelectionBar({ scene, kind, selection, box, actions, onRename, onAsk }: Props) {
   const remove = <Tool name="Delete" danger onClick={() => actions.remove(selection)}><Trash2 /></Tool>;
   const code = <Tool name="Show in code" onClick={() => actions.showCode(selection)}><Code2 /></Tool>;
+
+  if (selection.kind === "many") {
+    return (
+      <Anchored box={box} label="Selected nodes">
+        <span className="px-2 text-xs whitespace-nowrap text-muted-foreground">{selection.ids.length} selected</span>
+        <Button variant="ghost" size="sm" onClick={() => onAsk("wrap")}><Group /> Draw a boundary</Button>
+        <Colours onPick={(color) => actions.style(selection, { color })} />
+        <Divider />
+        {remove}
+      </Anchored>
+    );
+  }
 
   if (selection.kind === "edge") {
     const e = scene.edges[selection.index];
@@ -111,6 +175,7 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename }:
     return (
       <Anchored box={box} label="Connection">
         <EdgeLabel key={`${selection.index}:${e.label}`} value={e.label ?? ""} onSave={(label) => set({ label })} />
+        {kind !== "sequence" && kind !== "erd" && <Tool name="Insert a service here" onClick={() => onAsk("between")}><Plus /></Tool>}
         <Divider />
         <Tool name="Solid" pressed={arrow === "->"} onClick={() => set({ arrow: "->" })}><MoveRight /></Tool>
         <Tool name="Dashed" pressed={arrow === "-->"} onClick={() => set({ arrow: "-->" })}><Spline strokeDasharray="4 3" /></Tool>
@@ -128,10 +193,12 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename }:
       <Anchored box={box} label="Group">
         <Tool name="Rename" onClick={onRename}><Pencil /></Tool>
         <Colours value={g.color} onPick={(color) => actions.style(selection, { color })} />
-        <Tool name="Add a node inside" onClick={() => actions.add({})}><Plus /></Tool>
+        <Tool name="Add inside" onClick={() => onAsk("inside")}><Plus /></Tool>
+        <MoveMenu id={g.id} scene={scene} parent={g.parent} actions={actions} onWrap={() => onAsk("wrap")} />
         <Divider />
         {code}
-        <Tool name="Ungroup" onClick={() => actions.remove(selection)}><Ungroup /></Tool>
+        <Tool name="Ungroup, keep contents" onClick={() => actions.remove(selection)}><Ungroup /></Tool>
+        <Tool name="Delete with contents" danger onClick={() => actions.remove(selection, true)}><Trash2 /></Tool>
       </Anchored>
     );
   }
@@ -141,9 +208,9 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename }:
   return (
     <Anchored box={box} label="Node">
       <Tool name="Rename" onClick={onRename}><Pencil /></Tool>
-      <Tool name="Icon" onClick={actions.pickIcon}><Shapes /></Tool>
+      {kind !== "erd" && <Tool name="Change service" onClick={() => onAsk("replace")}><Shapes /></Tool>}
       <Colours value={n.color} onPick={(color) => actions.style(selection, { color })} />
-      {!n.fields && kind !== "sequence" && (
+      {!n.fields && !isCard(n) && kind !== "sequence" && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Shape" title="Shape"><Current /></Button>
@@ -155,21 +222,8 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename }:
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {kind !== "sequence" && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Group" title="Group"><Group /></Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-auto max-w-64">
-            <DropdownMenuItem onSelect={() => actions.addGroup(n.id)}><Plus /> New group around this</DropdownMenuItem>
-            {(n.parent || scene.groups.length > 0) && <DropdownMenuSeparator />}
-            {scene.groups.filter((g) => g.id !== n.parent).map((g) => (
-              <DropdownMenuItem key={g.id} onSelect={() => actions.moveTo(n.id, g.id)}><FolderInput /> Move to {g.label}</DropdownMenuItem>
-            ))}
-            {n.parent && <DropdownMenuItem onSelect={() => actions.moveTo(n.id, null)}><FolderOutput /> Take out of its group</DropdownMenuItem>}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      {(kind === "architecture" || kind === "flowchart") && <MoveMenu id={n.id} scene={scene} parent={n.parent} actions={actions} onWrap={() => onAsk("wrap")} />}
+      <Tool name="Duplicate" onClick={() => actions.duplicate(n.id)}><Copy /></Tool>
       <Divider />
       {code}
       {remove}

@@ -1,8 +1,8 @@
-import { HEADER, ICON, ICON_GAP, ROW, textWidth } from "@/domain/layout/size";
+import { CARD_ICON, groupHeader, HEADER, ICON, ICON_GAP, isCard, ROW, textWidth } from "@/domain/layout/size";
 import type { Scene } from "@/domain/layout/types";
-import type { Palette } from "@/domain/render/palette";
+import { tint, type Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
-import { IconTile } from "./node-icon";
+import { IconTile, NodeIcon } from "./node-icon";
 
 const FONT = "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif";
 
@@ -40,6 +40,11 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
             </g>
           ))}
         </>
+      ) : isCard(n) ? (
+        <>
+          <NodeIcon name={n.icon!} x={cx - CARD_ICON / 2} y={n.y + 13} size={CARD_ICON} color={p.text} />
+          <text x={cx} y={n.y + 78} textAnchor="middle" fontSize={13} fontWeight={500} fill={p.text}>{n.label}</text>
+        </>
       ) : (
         <>
           {n.shape === "cylinder" && <path d={`M ${n.x} ${n.y + 9} a ${n.width / 2} 9 0 0 0 ${n.width} 0`} fill="none" stroke={stroke} strokeWidth={1.5} />}
@@ -53,6 +58,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
 
 /** The drawing itself, as SVG children. Colours are literal so the markup exports as is. */
 export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Palette }) {
+  const fill = (g: { color?: string }) => tint(g.color, p.background, 0.07) ?? p.group;
   return (
     <g fontFamily={FONT}>
       <defs>
@@ -63,8 +69,7 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
       {scene.title && <text x={scene.title.x} y={scene.title.y} fontSize={18} fontWeight={600} fill={p.text}>{scene.title.text}</text>}
       {scene.groups.map((g) => (
         <g key={g.id} data-group={g.id} className="cursor-pointer">
-          <rect data-outline="" x={g.x} y={g.y} width={g.width} height={g.height} rx={18} fill={g.color ?? p.group} fillOpacity={g.color ? 0.07 : 0.75} stroke={g.color ?? p.border} strokeOpacity={g.color ? 0.5 : 1} />
-          <text x={g.x + 18} y={g.y + 26} fontSize={13} fontWeight={600} fill={g.color ?? p.muted}>{g.label}</text>
+          <rect data-outline="" x={g.x} y={g.y} width={g.width} height={g.height} rx={16} fill={fill(g)} stroke={g.color ?? p.border} strokeOpacity={g.color ? 0.65 : 1} strokeWidth={1.4} />
         </g>
       ))}
       {scene.lifelines.map((l, i) => (
@@ -72,6 +77,14 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
       ))}
       {scene.edges.map((e, i) => (
         <path key={i} data-edge={i} d={roundedPath(e.points, 10)} fill="none" stroke={p.edge} strokeWidth={1.6} strokeDasharray={e.dashed ? "6 4" : undefined} markerEnd="url(#arrow)" markerStart={e.both ? "url(#arrow)" : undefined} />
+      ))}
+      {/* Above the connections, so that none runs through a name. */}
+      {scene.groups.map((g) => (
+        <g key={g.id} data-group={g.id} data-header="" className="cursor-pointer">
+          <rect x={g.x + 9} y={g.y + 8} width={groupHeader(g)} height={26} rx={8} fill={fill(g)} />
+          {g.icon && <NodeIcon name={g.icon} x={g.x + 16} y={g.y + 12} size={18} color={g.color ?? p.muted} />}
+          <text x={g.x + (g.icon ? 41 : 18)} y={g.y + 26} fontSize={13} fontWeight={600} fill={g.color ? (tint(g.color, p.text, 0.6) ?? g.color) : p.muted}>{g.label}</text>
+        </g>
       ))}
       {scene.nodes.map((n) => (
         <Node key={n.id} n={n} p={p} />

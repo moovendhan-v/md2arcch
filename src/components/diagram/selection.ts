@@ -1,5 +1,6 @@
 export type Selection =
-  /** `quiet`: marked because the caret is on its line, so no tools are shown. */
+  /** `quiet`: only marked, because the caret is on its line or it was just added. No tools are shown. */
   | { kind: "node"; id: string; quiet?: boolean }
   | { kind: "group"; id: string }
+  | { kind: "many"; ids: string[] }
   | { kind: "edge"; index: number };

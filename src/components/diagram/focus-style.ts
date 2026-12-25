@@ -27,7 +27,9 @@ export function focusStyle(scene: Scene, palette: Palette, hovered: string | nul
     }
   }
   if (selected?.kind === "edge") mark(selected.index);
-  else if (selected) {
+  else if (selected?.kind === "many") {
+    for (const id of selected.ids) css.push(`[data-canvas] [data-node=${q(id)}] > [data-outline] { stroke: ${palette.accent}; stroke-width: 2.5 }`);
+  } else if (selected) {
     if (selected.kind === "node") edgesOf(selected.id).forEach(mark);
     css.push(`[data-canvas] [data-${selected.kind}=${q(selected.id)}] > [data-outline] { stroke: ${palette.accent}; stroke-width: 2.5; stroke-opacity: 1 }`);
   }

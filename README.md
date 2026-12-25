@@ -34,11 +34,16 @@ URL to `<worker URL>/api/auth/github/callback`.
 ## Using the app
 
 - **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
-- **Edit on the diagram:** **Add** places a node. Click a node, group or connection for its tools: name,
-  icon, colour, shape, group, arrow style, delete. Double-click renames. Drag a node's **+** onto another
-  node to connect them, or onto empty space to add a connected node. The code changes with every edit.
+- **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes.
+- **Services:** search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
+  inside, onto a node to connect it, or onto a connection to insert it.
+- **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
+  or select several nodes with Shift and draw one around them.
+- **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
+  service on empty space. Drag a node's **+** to connect it. The code changes with every edit.
 - **Undo and redo:** Ctrl/⌘ Z and Ctrl/⌘ Shift Z cover the code and the diagram in one history.
-- **Keyboard:** with the diagram focused, arrow keys move between nodes, Enter renames, Delete removes.
+- **Keyboard:** with the diagram focused, arrow keys move between nodes, Tab adds what comes next,
+  Enter renames, Ctrl/⌘ D duplicates, Delete removes, and / searches services.
 - **Trace:** hover a node to see only its connections.
 - **Ctrl / ⌘ K:** search actions, nodes and diagrams.
 - **New:** templates with previews, a blank page, or a diagram read from a repository.

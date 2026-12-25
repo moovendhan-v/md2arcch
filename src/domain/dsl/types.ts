@@ -27,6 +27,7 @@ export interface DiagramNode {
 export interface DiagramGroup {
   id: string;
   label: string;
+  icon?: string;
   line?: number;
   color?: string;
   parent?: string;

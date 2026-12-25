@@ -4,13 +4,16 @@ import { ArrowDown, ArrowRight, Maximize, Minus, Plus, Redo2, Undo2 } from "luci
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import type { DiagramKind, Direction } from "@/domain/dsl/types";
+import type { Place } from "@/domain/editor/node-edit";
 import type { Box, Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
 import { DiagramScene } from "./diagram-scene";
 import { focusStyle } from "./focus-style";
-import { SelectionBar, type CanvasActions } from "./selection-bar";
+import { BASICS, SERVICES, serviceOf, suggest, type Service } from "@/data/services";
+import { Anchored, SelectionBar, type CanvasActions } from "./selection-bar";
 import type { Selection } from "./selection";
+import { QuickPicker, SERVICE_TYPE } from "./service-picker";
 import { useTween } from "./use-tween";
 import { useView } from "./use-view";
 
@@ -34,9 +37,22 @@ interface Props {
 
 type Drag =
   | { type: "press"; x: number; y: number; hit: Selection | null; moved: boolean }
+  | { type: "carry"; id: string; group: boolean; x: number; y: number; moved: boolean }
+  | { type: "sweep"; x: number; y: number; moved: boolean }
   | { type: "connect"; from: string; x: number; y: number; moved: boolean };
 
 const inside = (b: Box, p: Point) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
+
+interface Asking {
+  at: Box;
+  label: string;
+  first: Service[];
+  pool?: Service[];
+  custom?: boolean;
+  onPick(s: Service): void;
+}
+
+const BOUNDARIES = SERVICES.filter((s) => s.boundary);
 
 /** The middle of a route, by length. */
 function middle(points: Point[]): Point {
@@ -91,11 +107,17 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   const { svg, view, fit, pan, zoom, reveal } = useView(target);
   const [hovered, setHovered] = useState<string | null>(null);
   const [wire, setWire] = useState<(Point & { from: string; over: string | null }) | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  /** A node or group on its way to another group. */
+  const [carry, setCarry] = useState<{ id: string; dx: number; dy: number; over: string | null } | null>(null);
+  const [sweep, setSweep] = useState<{ a: Point; b: Point } | null>(null);
+  /** Where a service dragged from the palette would go. */
+  const [landing, setLanding] = useState<Selection | null>(null);
   const pointers = useRef(new Map<number, Point>());
   const drag = useRef<Drag | null>(null);
 
   const chosen = selection?.kind === "edge" ? target.edges[selection.index] : null;
-  const chosenId = selection && selection.kind !== "edge" ? selection.id : null;
+  const chosenId = selection && (selection.kind === "node" || selection.kind === "group") ? selection.id : null;
   useEffect(() => {
     const box = target.nodes.find((n) => n.id === chosenId);
     if (box) reveal(box);
@@ -117,6 +139,42 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     return group ? { kind: "group", id: group } : null;
   };
 
+  const grouped = kind === "architecture" || kind === "flowchart";
+  const parentOf = (id: string) => (scene.nodes.find((n) => n.id === id) ?? scene.groups.find((g) => g.id === id))?.parent;
+  const within = (id: string | undefined, group: string): boolean => !!id && (id === group || within(parentOf(id), group));
+  /** The innermost group at a point, leaving out one and what is in it. */
+  const groupUnder = (p: Point, except?: string) => scene.groups.findLast((g) => inside(g, p) && !(except && within(g.id, except)))?.id ?? null;
+  const used = scene.nodes.map((n) => n.icon);
+  const spot = (p: Point): Box => ({ ...p, width: 0, height: 0 });
+
+  /** Ask what to add. Tables have nothing to choose from. */
+  const ask = (at: Box, place: Place) => {
+    if (kind === "erd") return actions.add(BASICS.erd[0], place);
+    const from = scene.nodes.find((n) => n.id === place.from);
+    const first = kind === "architecture" ? [...suggest(from?.icon, used), ...(from ? [] : BOUNDARIES.filter((b) => b.provider === "general"))] : BASICS[kind];
+    setAsking({ at, label: from ? `What comes after ${from.label}?` : "What do you want to add?", first, onPick: (s) => actions.add(s, place) });
+  };
+  const askAbout = (what: "inside" | "between" | "replace" | "wrap") => {
+    if (!selection || !box) return;
+    const at = toScreen(box);
+    if (what === "inside" && selection.kind === "group") {
+      const provider = BOUNDARIES.find((b) => b.color === scene.groups.find((g) => g.id === selection.id)?.color)?.provider;
+      const nested = BOUNDARIES.filter((b) => b.provider === provider).slice(1);
+      setAsking({ at, label: "Add inside", first: kind === "architecture" ? [...suggest(undefined, used), ...nested] : BASICS[kind], onPick: (s) => actions.add(s, { group: selection.id }) });
+    } else if (what === "between" && selection.kind === "edge") {
+      const from = scene.nodes.find((n) => n.id === chosen?.from);
+      setAsking({ at, label: "Insert a service", first: kind === "architecture" ? suggest(from?.icon, used) : BASICS[kind], onPick: (s) => actions.insert(selection.index, s) });
+    } else if (what === "replace" && selection.kind === "node") {
+      const now = serviceOf(scene.nodes.find((n) => n.id === selection.id)?.icon);
+      const alike = SERVICES.filter((s) => now && !s.boundary && s.key !== now.key && s.category === now.category);
+      const near = [...alike.filter((s) => s.provider === now?.provider), ...alike.filter((s) => s.provider !== now?.provider)];
+      setAsking({ at, label: "Change to…", first: near.length ? near.slice(0, 12) : suggest(undefined, used), custom: false, pool: SERVICES.filter((s) => !s.boundary), onPick: (s) => actions.replace(selection.id, s) });
+    } else if (what === "wrap" && selection.kind !== "edge") {
+      const ids = selection.kind === "many" ? selection.ids : [selection.id];
+      setAsking({ at, label: "Draw a boundary", first: BOUNDARIES, pool: BOUNDARIES, onPick: (s) => actions.wrap(ids, s) });
+    }
+  };
+
   /** The nearest node in the direction of an arrow key. */
   const step = (dx: number, dy: number) => {
     const from = target.nodes.find((n) => n.id === chosenId);
@@ -133,7 +191,23 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   };
 
   const keys = (e: React.KeyboardEvent) => {
+    const key = e.key.toLowerCase();
+    const node = selection?.kind === "node" ? scene.nodes.find((n) => n.id === selection.id) : undefined;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (key === "a") onSelect({ kind: "many", ids: scene.nodes.map((n) => n.id) });
+      else if (key === "d" && node) actions.duplicate(node.id);
+      else return;
+      return e.preventDefault();
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Tab" && node && !e.shiftKey) {
+      e.preventDefault();
+      return ask(toScreen(node), { from: node.id });
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      return ask({ x: svg.current!.clientWidth / 2, y: 120, width: 0, height: 0 }, {});
+    }
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (arrows[e.key]) step(...arrows[e.key]);
     else if ((e.key === "Delete" || e.key === "Backspace") && selection) actions.remove(selection);
@@ -144,7 +218,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
 
   // The plus that starts a connection, on the side the diagram flows towards.
   const sideways = kind === "sequence" || direction === "right";
-  const grip = wire ? undefined : scene.nodes.find((n) => n.id === (hovered ?? (selection?.kind === "node" && !selection.quiet ? selection.id : null)));
+  const grip = wire || carry || asking || selection?.kind === "many" ? undefined : scene.nodes.find((n) => n.id === (hovered ?? (selection?.kind === "node" && !selection.quiet ? selection.id : null)));
   const gripAt = grip && (sideways ? { x: grip.x + grip.width + 18 / view.z, y: grip.y + grip.height / 2 } : { x: grip.x + grip.width / 2, y: grip.y + grip.height + 18 / view.z });
   const origin = wire && scene.nodes.find((n) => n.id === wire.from);
 
@@ -152,7 +226,14 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     if (!selection) return null;
     if (selection.kind === "edge") {
       const e = scene.edges[selection.index];
-      return chosen && e ? { ...middle(e.points), width: 0, height: 0 } : null;
+      return chosen && e ? spot(middle(e.points)) : null;
+    }
+    if (selection.kind === "many") {
+      const all = scene.nodes.filter((n) => selection.ids.includes(n.id));
+      if (!all.length) return null;
+      const x = Math.min(...all.map((n) => n.x));
+      const y = Math.min(...all.map((n) => n.y));
+      return { x, y, width: Math.max(...all.map((n) => n.x + n.width)) - x, height: Math.max(...all.map((n) => n.y + n.height)) - y };
     }
     return (selection.kind === "node" ? scene.nodes : scene.groups).find((n) => n.id === selection.id) ?? null;
   })();
@@ -165,7 +246,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         ref={svg}
         data-canvas
         role="application"
-        aria-label="Diagram. Arrow keys move between nodes, Enter renames, Delete removes."
+        aria-label="Diagram. Arrow keys move between nodes, Enter renames, Tab adds what comes next, Delete removes."
         tabIndex={0}
         className={`size-full touch-none outline-none select-none ${wire ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
         onKeyDown={keys}
@@ -179,6 +260,19 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           }
           // Read the target now: pointer capture makes later events target the svg.
           const from = attr(e.target, "grip");
+          const at = hit(e.target);
+          const id = at?.kind === "node" ? at.id : at?.kind === "group" && (e.target as Element).closest("[data-header]") ? at.id : null;
+          // With a finger, dragging pans, unless the node was selected first.
+          const free = grouped && id && (e.pointerType === "mouse" || id === chosenId);
+          if (asking) setAsking(null);
+          if (e.shiftKey && !from && at?.kind !== "node") {
+            drag.current = { type: "sweep", x: e.clientX, y: e.clientY, moved: false };
+            return;
+          }
+          if (free && !from && !e.shiftKey) {
+            drag.current = { type: "carry", id, group: at?.kind === "group", x: e.clientX, y: e.clientY, moved: false };
+            return;
+          }
           drag.current = from
             ? { type: "connect", from, x: e.clientX, y: e.clientY, moved: false }
             : { type: "press", x: e.clientX, y: e.clientY, hit: hit(e.target), moved: false };
@@ -203,6 +297,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           if (!d.moved && d.type === "press") pan(e.clientX - d.x, e.clientY - d.y);
           else if (d.type === "press") pan(next.x - last.x, next.y - last.y);
           d.moved = true;
+          if (d.type === "carry") {
+            const over = groupUnder(toScene(e), d.group ? d.id : undefined);
+            setCarry({ id: d.id, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z, over });
+          }
+          if (d.type === "sweep") setSweep({ a: toScene({ clientX: d.x, clientY: d.y }), b: toScene(e) });
           if (d.type === "connect") {
             const p = toScene(e);
             setWire({ from: d.from, ...p, over: nodeUnder(p) });
@@ -213,19 +312,69 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           const d = drag.current;
           drag.current = null;
           setWire(null);
+          setCarry(null);
+          setSweep(null);
           if (!d) return;
-          if (d.type === "press") {
-            if (!d.moved) onSelect(d.hit);
+          if (d.type === "sweep") {
+            if (!sweep || !d.moved) return onSelect(null);
+            const area = { x: Math.min(sweep.a.x, sweep.b.x), y: Math.min(sweep.a.y, sweep.b.y), width: Math.abs(sweep.a.x - sweep.b.x), height: Math.abs(sweep.a.y - sweep.b.y) };
+            const ids = scene.nodes.filter((n) => n.x < area.x + area.width && n.x + n.width > area.x && n.y < area.y + area.height && n.y + n.height > area.y).map((n) => n.id);
+            return onSelect(ids.length > 1 ? { kind: "many", ids } : ids.length ? { kind: "node", id: ids[0] } : null);
+          }
+          if (d.type === "carry") {
+            if (!d.moved) return onSelect(d.group ? { kind: "group", id: d.id } : { kind: "node", id: d.id });
+            const over = groupUnder(toScene(e), d.group ? d.id : undefined);
+            if (over !== (parentOf(d.id) ?? null)) actions.moveTo(d.id, over);
             return;
+          }
+          if (d.type === "press") {
+            if (d.moved) return;
+            // Shift adds to the selection, or takes away from it.
+            if (e.shiftKey && d.hit?.kind === "node") {
+              const { id } = d.hit;
+              const had = selection?.kind === "many" ? selection.ids : selection?.kind === "node" ? [selection.id] : [];
+              const ids = had.includes(id) ? had.filter((x) => x !== id) : [...had, id];
+              return onSelect(ids.length > 1 ? { kind: "many", ids } : ids.length ? { kind: "node", id: ids[0] } : null);
+            }
+            return onSelect(d.hit);
           }
           const over = d.moved ? nodeUnder(toScene(e)) : null;
           if (over && (over !== d.from || kind === "sequence")) actions.connect(d.from, over);
-          else if (!over) actions.add({}, d.from);
+          else if (!over) {
+            const p = toScene(e);
+            const source = scene.nodes.find((n) => n.id === d.from);
+            if (d.moved) ask(toScreen(spot(p)), { from: d.from, group: groupUnder(p) ?? undefined });
+            else if (source) ask(toScreen(source), { from: d.from });
+          }
         }}
         onPointerCancel={(e) => {
           pointers.current.delete(e.pointerId);
           drag.current = null;
           setWire(null);
+          setCarry(null);
+          setSweep(null);
+        }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(SERVICE_TYPE)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          const at = hit(e.target);
+          if (JSON.stringify(at) !== JSON.stringify(landing)) setLanding(at);
+        }}
+        onDragLeave={() => setLanding(null)}
+        onDrop={(e) => {
+          const service = SERVICES.concat(BASICS[kind]).find((s) => s.key === e.dataTransfer.getData(SERVICE_TYPE));
+          setLanding(null);
+          if (!service) return;
+          e.preventDefault();
+          const at = hit(e.target);
+          const p = toScene(e);
+          if (service.boundary) {
+            if (at?.kind === "node") actions.wrap([at.id], service);
+            else actions.add(service, { group: groupUnder(p) ?? undefined });
+          } else if (at?.kind === "edge") actions.insert(at.index, service);
+          else if (at?.kind === "node") actions.add(service, { from: at.id });
+          else actions.add(service, { group: groupUnder(p) ?? undefined });
         }}
         onPointerLeave={() => setHovered(null)}
         onDoubleClick={(e) => {
@@ -233,9 +382,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           const at = toScene(e);
           const id = nodeUnder(at) ?? scene.groups.findLast((g) => inside({ ...g, height: 40 }, at))?.id;
           if (id) onNaming(id);
+          else ask(toScreen(spot(at)), { group: groupUnder(at) ?? undefined });
         }}
       >
-        <style>{focusStyle(scene, palette, wire || (selection && !(selection.kind === "node" && selection.quiet)) ? null : hovered, selection)}</style>
+        <style>{focusStyle(scene, palette, wire || (selection && !(selection.kind === "node" && selection.quiet)) || carry || landing ? null : hovered, landing ?? selection)}</style>
+        {carry && <style>{`[data-canvas] :is([data-node], [data-group])[data-${scene.nodes.some((n) => n.id === carry.id) ? "node" : "group"}=${JSON.stringify(carry.id)}] { transform: translate(${carry.dx}px, ${carry.dy}px); opacity: 0.75 }`}</style>}
         <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
           <circle cx="1" cy="1" r="1" fill={palette.grid} />
         </pattern>
@@ -251,6 +402,10 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           <g fill="none" stroke="transparent" strokeWidth={Math.max(12, 14 / view.z)} className="cursor-pointer">
             {scene.edges.map((e, i) => <path key={i} data-edge={i} pointerEvents="stroke" d={roundedPath(e.points)} style={{ stroke: "transparent", strokeWidth: 14 / view.z, markerEnd: "none", markerStart: "none" }} />)}
           </g>
+          {carry && carry.over !== (parentOf(carry.id) ?? null) && scene.groups.filter((g) => g.id === carry.over).map((g) => (
+            <rect key={g.id} pointerEvents="none" x={g.x} y={g.y} width={g.width} height={g.height} rx={16} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={2.5} />
+          ))}
+          {sweep && <rect pointerEvents="none" x={Math.min(sweep.a.x, sweep.b.x)} y={Math.min(sweep.a.y, sweep.b.y)} width={Math.abs(sweep.a.x - sweep.b.x)} height={Math.abs(sweep.a.y - sweep.b.y)} rx={4} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={1 / view.z} />}
           {wire && origin && (
             <g pointerEvents="none">
               {scene.nodes.filter((n) => n.id === wire.over && n.id !== wire.from).map((n) => (
@@ -278,9 +433,27 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         </g>
       </svg>
       {children}
-      {selection && box && !naming && !wire && !(selection.kind === "node" && selection.quiet) && (
-        <SelectionBar scene={scene} kind={kind} selection={selection} box={toScreen(box)} actions={actions} onRename={() => chosenId && onNaming(chosenId)} />
+      {selection && box && !naming && !wire && !carry && !asking && !(selection.kind === "node" && selection.quiet) && (
+        <SelectionBar scene={scene} kind={kind} selection={selection} box={toScreen(box)} actions={actions} onRename={() => chosenId && onNaming(chosenId)} onAsk={askAbout} />
       )}
+      {asking && (
+        <Anchored box={asking.at} label={asking.label} plain>
+          <QuickPicker
+            kind={kind}
+            label={asking.label}
+            first={asking.first}
+            pool={asking.pool}
+            custom={asking.custom}
+            onClose={() => setAsking(null)}
+            onPick={(s) => {
+              setAsking(null);
+              asking.onPick(s);
+              svg.current?.focus({ preventScroll: true });
+            }}
+          />
+        </Anchored>
+      )}
+      <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>
       {named && naming && (
         <NameInput
           key={naming}
