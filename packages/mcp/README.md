@@ -41,6 +41,11 @@ The manual is at `http://127.0.0.1:4127/utcp`.
 In md2arch you choose whether agents may only read, propose changes for you to accept, or edit at once. They can
 never commit to GitHub.
 
+This package needs no GitHub sign-in. You sign in to GitHub in md2arch, and you save there.
+
+A workspace is one Markdown file with several pages. `list_diagrams` lists both, and `create_diagram` can add a page to
+a workspace or start a new one.
+
 ## Who can connect
 
 It listens on `127.0.0.1:4127` only. Web pages other than md2arch are refused. Programs on your computer can use

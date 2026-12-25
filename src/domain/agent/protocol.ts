@@ -13,6 +13,8 @@ export interface SharedDoc {
   id: string;
   name: string;
   source: string;
+  /** The Markdown file this diagram is a page of. */
+  workspace: { id: string; name: string };
   repo?: string;
   branch?: string;
   path?: string;
@@ -39,7 +41,7 @@ export type Proposal = Common &
     | { kind: "edits"; edits: Edit[] }
     /** The whole text, written against the version with this revision. */
     | { kind: "rewrite"; source: string; base: string }
-    | { kind: "create"; source: string }
+    | { kind: "create"; source: string; /** Add it to this workspace; without it, start a new one. */ workspace?: string }
     | { kind: "commit"; message: string }
   );
 

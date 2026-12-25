@@ -1,14 +1,14 @@
 import type { Diagram } from "@/domain/dsl/types";
-import { nodeSize, textWidth } from "./size";
+import { edgeLabel, nodeSize } from "./size";
 import type { Scene } from "./types";
 
 /** Participants across the top, one row per message, in source order. */
 export function layoutSequence(d: Diagram): Scene {
   const PAD = 24;
   const STEP = 48;
-  const widest = Math.max(0, ...d.edges.map((e) => textWidth(e.label ?? "", 12)));
+  const widest = Math.max(0, ...d.edges.map((e) => edgeLabel(e).width));
   const sizes = d.nodes.map(nodeSize);
-  const gap = Math.max(48, widest + 32 - Math.min(...sizes.map((s) => s.width), 132));
+  const gap = Math.max(48, widest + 20 - Math.min(...sizes.map((s) => s.width), 132));
   const top = Math.max(52, ...sizes.map((s) => s.height));
 
   let x = PAD;
@@ -30,11 +30,12 @@ export function layoutSequence(d: Diagram): Scene {
     const points = self
       ? [{ x: a, y: y - 12 }, { x: a + 36, y: y - 12 }, { x: a + 36, y: y + 8 }, { x: a, y: y + 8 }]
       : [{ x: a, y }, { x: b, y }];
-    const labelAt = e.label ? { x: self ? a + 44 + textWidth(e.label, 12) / 2 : (a + b) / 2, y: self ? y : y - 11 } : undefined;
+    const { width } = edgeLabel(e);
+    const labelAt = width ? { x: self ? a + 38 + width / 2 : (a + b) / 2, y: self ? y : y - 11 } : undefined;
     return [{ ...e, points, labelAt }];
   });
 
-  const right = Math.max(x - gap, ...edges.map((e) => (e.labelAt ? e.labelAt.x + textWidth(e.label!, 12) / 2 : 0)));
+  const right = Math.max(x - gap, ...edges.map((e) => (e.labelAt ? e.labelAt.x + edgeLabel(e).width / 2 : 0)));
   return {
     width: right + PAD,
     height: bottom + PAD,

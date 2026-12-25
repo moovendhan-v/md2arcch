@@ -1,5 +1,5 @@
-import { CARD_ICON, groupHeader, HEADER, ICON, ICON_GAP, isCard, ROW, textWidth } from "@/domain/layout/size";
-import type { Scene } from "@/domain/layout/types";
+import { BADGE, CARD_ICON, edgeLabel, groupHeader, HEADER, ICON, ICON_GAP, isCard, ROW, textWidth } from "@/domain/layout/size";
+import type { Point, Scene } from "@/domain/layout/types";
 import { tint, type Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
 import { IconTile, NodeIcon } from "./node-icon";
@@ -56,6 +56,24 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
   );
 }
 
+/** The number of the step in a circle, and the label after it. */
+function EdgeText({ index, e, at, p }: { index: number; e: Scene["edges"][number]; at: Point; p: Palette }) {
+  const { width, badge } = edgeLabel(e);
+  const left = at.x - width / 2;
+  return (
+    <g data-edge={index} className="cursor-pointer">
+      {e.label && <rect x={left} y={at.y - 10} width={width} height={20} rx={6} fill={p.background} />}
+      {e.step && (
+        <g data-step={e.label ? "label" : "alone"}>
+          <rect x={left} y={at.y - BADGE / 2} width={badge} height={BADGE} rx={BADGE / 2} fill={p.step} stroke={p.background} strokeWidth={2} />
+          <text x={left + badge / 2} y={at.y + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#ffffff">{e.step}</text>
+        </g>
+      )}
+      {e.label && <text x={left + badge + (width - badge) / 2} y={at.y + 4} textAnchor="middle" fontSize={12} fill={p.muted}>{e.label}</text>}
+    </g>
+  );
+}
+
 /** The drawing itself, as SVG children. Colours are literal so the markup exports as is. */
 export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Palette }) {
   const fill = (g: { color?: string }) => tint(g.color, p.background, 0.07) ?? p.group;
@@ -89,14 +107,7 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
       {scene.nodes.map((n) => (
         <Node key={n.id} n={n} p={p} />
       ))}
-      {scene.edges.map((e, i) =>
-        e.label && e.labelAt ? (
-          <g key={i} data-edge={i}>
-            <rect x={e.labelAt.x - textWidth(e.label, 12) / 2 - 6} y={e.labelAt.y - 10} width={textWidth(e.label, 12) + 12} height={20} rx={6} fill={p.background} />
-            <text x={e.labelAt.x} y={e.labelAt.y + 4} textAnchor="middle" fontSize={12} fill={p.muted}>{e.label}</text>
-          </g>
-        ) : null,
-      )}
+      {scene.edges.map((e, i) => e.labelAt && <EdgeText key={i} index={i} e={e} at={e.labelAt} p={p} />)}
     </g>
   );
 }

@@ -39,6 +39,8 @@ export interface DiagramEdge {
   label?: string;
   dashed: boolean;
   both: boolean;
+  /** Its place in the flow, such as 1, 2, 3a or 3b. */
+  step?: string;
 }
 
 export interface Diagram {

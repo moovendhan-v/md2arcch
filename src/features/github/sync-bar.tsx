@@ -7,14 +7,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError, type PullState } from "@/services/api";
-import { useDocuments, type Doc, type RepoLink } from "@/stores/documents";
+import { sameText, useDocuments, type RepoLink, type Space } from "@/stores/documents";
 import { DiffView } from "./diff-view";
 import type { SyncState } from "./use-sync";
 
-/** Where the document lives on GitHub, and what needs doing about it. */
-export function SyncBar({ doc, state, pull, onRefresh }: { doc: Doc; state: SyncState; pull?: PullState; onRefresh(): void }) {
+/** Where the workspace lives on GitHub, and what needs doing about it. */
+export function SyncBar({ space, text, state, pull, onRefresh }: { space: Space; /** The workspace as its file. */ text: string; state: SyncState; pull?: PullState; onRefresh(): void }) {
   const [resolving, setResolving] = useState(false);
-  const link = doc.link!;
+  const link = space.link!;
+  const dirty = !sameText(link.path, text, link.saved);
   const finished = pull && pull.state !== "open" && !!link.base;
   const remote = state.status === "behind" || state.status === "diverged" ? state : null;
 
@@ -26,15 +27,15 @@ export function SyncBar({ doc, state, pull, onRefresh }: { doc: Doc; state: Sync
     mutationFn: () => api.file(link.repo, link.path, link.base!),
     onSuccess: ({ sha, content }) => {
       const target: RepoLink = { repo: link.repo, path: link.path, branch: link.base!, sha, saved: content };
-      if (doc.source === link.saved) store().pull(doc.id, target);
+      if (!dirty) store().pull(space.id, target);
       // Local edits stay, to be committed on top.
-      else store().link(doc.id, target);
+      else store().link(space.id, target);
     },
     onError: (e) => {
       if (!(e instanceof ApiError && e.status === 404)) return void toast.error(`Could not read ${link.path} on ${link.base}: ${e.message}`);
       // Closed without merging a new file: there is nothing to follow any more.
-      store().unlink(doc.id);
-      toast.info(`${link.path} is not on ${link.base}. Your diagram is kept in this browser only.`);
+      store().unlink(space.id);
+      toast.info(`${link.path} is not on ${link.base}. Your workspace is kept in this browser only.`);
     },
   });
 
@@ -43,7 +44,7 @@ export function SyncBar({ doc, state, pull, onRefresh }: { doc: Doc; state: Sync
     : state.status === "diverged" ? "Changed here and on GitHub"
     : state.status === "missing" ? "Not found on GitHub"
     : state.status === "error" ? state.message
-    : doc.source !== link.saved ? "Uncommitted changes"
+    : dirty ? "Changes not saved to GitHub"
     : state.status === "current" ? "Up to date"
     : "";
 
@@ -61,7 +62,7 @@ export function SyncBar({ doc, state, pull, onRefresh }: { doc: Doc; state: Sync
       <span className={remote || state.status === "missing" || state.status === "error" ? "font-medium text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>{note}</span>
       <div className="ml-auto flex items-center gap-1">
         {finished && <Button size="xs" variant="outline" disabled={back.isPending} onClick={() => back.mutate()}>Switch to {link.base}</Button>}
-        {state.status === "behind" && <Button size="xs" onClick={() => store().pull(doc.id, next(state.sha, state.content))}>Pull</Button>}
+        {state.status === "behind" && <Button size="xs" onClick={() => store().pull(space.id, next(state.sha, state.content))}>Pull</Button>}
         {state.status === "diverged" && <Button size="xs" onClick={() => setResolving(true)}>Resolve</Button>}
         <Button size="icon-xs" variant="ghost" aria-label="Check GitHub again" onClick={onRefresh}><RefreshCw /></Button>
       </div>
@@ -73,11 +74,11 @@ export function SyncBar({ doc, state, pull, onRefresh }: { doc: Doc; state: Sync
               <DialogTitle>Which version do you want?</DialogTitle>
               <DialogDescription>Lines marked - are on GitHub; lines marked + are yours.</DialogDescription>
             </DialogHeader>
-            <div className="min-w-0"><DiffView before={state.content} after={doc.source} /></div>
+            <div className="min-w-0"><DiffView before={state.content} after={text} /></div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { store().pull(doc.id, next(state.sha, state.content)); setResolving(false); }}>Use GitHub&apos;s</Button>
+              <Button variant="outline" onClick={() => { store().pull(space.id, next(state.sha, state.content)); setResolving(false); }}>Use GitHub&apos;s</Button>
               {/* Keeps your text and accepts GitHub's version as the one the next commit replaces. */}
-              <Button onClick={() => { store().link(doc.id, next(state.sha, state.content)); setResolving(false); }}>Keep mine</Button>
+              <Button onClick={() => { store().link(space.id, next(state.sha, state.content)); setResolving(false); }}>Keep mine</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

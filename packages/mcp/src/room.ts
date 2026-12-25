@@ -136,7 +136,7 @@ export class Room {
       case "list_diagrams":
         return {
           access: meta.access,
-          diagrams: [...this.docs.values()].map((d) => ({ id: d.id, name: d.name, kind: parse(d.source).diagram.kind, version: revision(d.source), open: d.id === meta.active, ...(d.repo && { github: `${d.repo}/${d.path} on ${d.branch}` }) })),
+          workspaces: this.workspaces(meta),
         };
       case "get_diagram":
         return this.read(input, meta);
@@ -168,6 +168,18 @@ export class Room {
     }
   }
 
+  /** The diagrams by the file they are pages of. */
+  private workspaces(meta: Meta) {
+    const out = new Map<string, { id: string; name: string; github?: string; pages: unknown[] }>();
+    for (const d of this.docs.values()) {
+      const github = d.path ? `${d.repo}/${d.path} on ${d.branch}` : d.repo ? `${d.repo}, not saved yet` : undefined;
+      const own = out.get(d.workspace.id) ?? { ...d.workspace, ...(github && { github }), pages: [] };
+      out.set(own.id, own);
+      own.pages.push({ id: d.id, name: d.name, kind: parse(d.source).diagram.kind, version: revision(d.source), open: d.id === meta.active });
+    }
+    return [...out.values()];
+  }
+
   /** A diagram as it will be once everything that waits is accepted. */
   private draft(id: string | undefined, meta: Meta) {
     const doc = this.docs.get(id ?? meta.active);
@@ -197,7 +209,7 @@ export class Room {
       kind: d.kind,
       nodes: d.nodes.map((n) => ({ id: n.id, label: n.label, icon: n.icon, group: n.parent })),
       groups: d.groups.map((g) => ({ id: g.id, label: g.label, group: g.parent })),
-      connections: d.edges.map((e) => ({ from: e.from, to: e.to, label: e.label, arrow: e.both ? "<->" : e.dashed ? "-->" : "->" })),
+      connections: d.edges.map((e) => ({ from: e.from, to: e.to, label: e.label, arrow: e.both ? "<->" : e.dashed ? "-->" : "->", step: e.step })),
       problems,
       ...(waiting.length && { waiting_for_user: waiting.map((p) => ({ proposal: p.id, summary: p.summary })), source_if_accepted: source }),
     };
@@ -233,8 +245,9 @@ export class Room {
     if (!input.source === !input.template) throw new EditError("Give either source or template");
     const source = input.source ?? TEMPLATES.find((t) => t.id === input.template)?.source;
     if (!source) throw new EditError(`There is no template "${input.template}". Use list_templates`);
+    if (input.workspace && ![...this.docs.values()].some((d) => d.workspace.id === input.workspace)) throw new EditError(`There is no workspace "${input.workspace}". Use list_diagrams`);
     this.check(source, meta);
-    return this.propose({ kind: "create", source: source.endsWith("\n") ? source : `${source}\n`, doc: crypto.randomUUID(), name: input.name, summary: input.summary }, input.request_id, client, meta);
+    return this.propose({ kind: "create", workspace: input.workspace, source: source.endsWith("\n") ? source : `${source}\n`, doc: crypto.randomUUID(), name: input.name, summary: input.summary }, input.request_id, client, meta);
   }
 
   private patch(input: Input<"patch_diagram">, client: string, meta: Meta) {

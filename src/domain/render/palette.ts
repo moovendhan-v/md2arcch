@@ -9,11 +9,13 @@ export interface Palette {
   edge: string;
   group: string;
   accent: string;
+  /** Behind the white number of a step. */
+  step: string;
 }
 
 export const PALETTES: Record<"light" | "dark", Palette> = {
-  light: { background: "#fafafb", grid: "#dddde3", node: "#ffffff", border: "#d9d9e0", shadow: "#18181b", text: "#18181b", muted: "#64646e", edge: "#8b8b96", group: "#f0f0f4", accent: "#4f46e5" },
-  dark: { background: "#0c0c10", grid: "#26262d", node: "#1a1a20", border: "#3a3a44", shadow: "#000000", text: "#fafafa", muted: "#a5a5b0", edge: "#83838f", group: "#15151a", accent: "#818cf8" },
+  light: { background: "#fafafb", grid: "#dddde3", node: "#ffffff", border: "#d9d9e0", shadow: "#18181b", text: "#18181b", muted: "#64646e", edge: "#8b8b96", group: "#f0f0f4", accent: "#4f46e5", step: "#4f46e5" },
+  dark: { background: "#0c0c10", grid: "#26262d", node: "#1a1a20", border: "#3a3a44", shadow: "#000000", text: "#fafafa", muted: "#a5a5b0", edge: "#83838f", group: "#15151a", accent: "#818cf8", step: "#6366f1" },
 };
 
 /** Colours offered for nodes and groups. */

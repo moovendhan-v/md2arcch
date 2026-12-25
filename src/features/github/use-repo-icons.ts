@@ -4,12 +4,12 @@ import { useEffect } from "react";
 import { customIn, iconPath } from "@/domain/icons/custom";
 import { cleanSvg, titleOf } from "@/lib/import-icon";
 import { api } from "@/services/api";
-import type { Doc } from "@/stores/documents";
+import type { Doc, Space } from "@/stores/documents";
 import { useIcons, type MyIcon } from "@/stores/icons";
 
 /** Fetch the custom icons of a diagram from its repository when this browser does not have them. */
-export function useRepoIcons(doc: Doc, signedIn: boolean) {
-  const { repo, branch } = doc.link ?? {};
+export function useRepoIcons(doc: Doc, space: Space, signedIn: boolean) {
+  const { repo, branch } = space.link ?? {};
   const icons = useIcons((s) => s.icons);
   const missing = repo && signedIn ? customIn(doc.source).filter((i) => !icons.some((x) => x.icon === i)).join(" ") : "";
   useEffect(() => {

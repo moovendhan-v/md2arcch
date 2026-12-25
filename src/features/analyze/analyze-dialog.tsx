@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ANALYSES, type Analysis } from "@/domain/analyze/types";
 import { api } from "@/services/api";
-import { useDocuments } from "@/stores/documents";
+import { TargetPicker, useCreate, type Target } from "@/features/start/new-dialog";
 
 const INFO: Record<Analysis, [name: string, reads: string]> = {
   architecture: ["Architecture", "package.json files and docker compose"],
@@ -20,14 +20,14 @@ const INFO: Record<Analysis, [name: string, reads: string]> = {
   kubernetes: ["Kubernetes", "YAML manifests: ingresses, services, workloads and configuration"],
 };
 
-export function AnalyzeDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
+export function AnalyzeDialog({ open, onOpenChange, target, onTarget }: { open: boolean; onOpenChange(v: boolean): void; target: Target; onTarget(t: Target): void }) {
   const [repo, setRepo] = useState("");
   const [kind, setKind] = useState<Analysis>("architecture");
-  const add = useDocuments((s) => s.add);
+  const add = useCreate(target);
   const run = useMutation({
     mutationFn: api.analyze,
     onSuccess: (r, input) => {
-      add({ name: `${input.repo.split("/")[1]} ${INFO[input.kind][0].toLowerCase()}`, source: r.source });
+      add(`${input.repo.split("/")[1]} ${INFO[input.kind][0].toLowerCase()}`, r.source);
       toast.success(`Built from ${r.files.length} ${r.files.length === 1 ? "file" : "files"}`);
       onOpenChange(false);
     },
@@ -47,6 +47,7 @@ export function AnalyzeDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             run.mutate({ repo: repo.trim().replace(/^https:\/\/github\.com\//, "").replace(/(\.git)?\/?$/, ""), kind });
           }}
         >
+          <TargetPicker target={target} onTarget={onTarget} />
           <Label htmlFor="repo">Repository</Label>
           <Input id="repo" placeholder="owner/name or GitHub URL" value={repo} onChange={(e) => setRepo(e.target.value)} />
           <Tabs value={kind} onValueChange={(v) => setKind(v as Analysis)}>

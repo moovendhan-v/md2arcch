@@ -2,7 +2,7 @@ import { outcome } from "@/domain/agent/proposal";
 import { MAX_DOCS, MAX_SOURCE, OFF, PORT, SUBPROTOCOL, TAKEN, type FromBrowser, type Proposal, type SharedDoc, type ToBrowser } from "@/domain/agent/protocol";
 import { renderSvg } from "@/features/export/render-svg";
 import { useAgents } from "@/stores/agents";
-import { useDocuments, type Doc } from "@/stores/documents";
+import { useDocuments, type Doc, type Space } from "@/stores/documents";
 import { breakStep } from "@/stores/history";
 import { useIcons } from "@/stores/icons";
 
@@ -22,14 +22,14 @@ function send(message: FromBrowser): boolean {
   return true;
 }
 
-const share = (d: Doc): SharedDoc => ({ id: d.id, name: d.name, source: d.source, repo: d.link?.repo, branch: d.link?.branch, path: d.link?.path });
+const share = (d: Doc, { id, name, repo, link }: Space): SharedDoc => ({ id: d.id, name: d.name, source: d.source, workspace: { id, name }, repo: link?.repo ?? repo, branch: link?.branch, path: link?.path });
 const icons = () => useIcons.getState().icons.map(({ icon, name }) => ({ icon, name }));
 
 /** Send what changed since the last time. */
 function sync() {
   if (socket?.readyState !== WebSocket.OPEN) return;
-  const { docs } = useDocuments.getState();
-  const now = new Map(docs.filter((d) => d.source.length <= MAX_SOURCE).slice(0, MAX_DOCS).map((d) => [d.id, JSON.stringify(share(d))]));
+  const { docs, spaces } = useDocuments.getState();
+  const now = new Map(docs.filter((d) => d.source.length <= MAX_SOURCE).slice(0, MAX_DOCS).map((d) => [d.id, JSON.stringify(share(d, spaces.find((s) => s.id === d.space)!))]));
   for (const id of sent.keys()) if (!now.has(id)) send({ t: "gone", id });
   for (const [id, text] of now) if (sent.get(id) !== text) send({ t: "doc", doc: JSON.parse(text) as SharedDoc });
   sent = now;
@@ -52,7 +52,7 @@ export const accepted = (p: Proposal) => decide(p, "applied");
 export function apply(p: Proposal) {
   const store = useDocuments.getState();
   const source = outcome(p, store.docs.find((d) => d.id === p.doc)?.source);
-  if (p.kind === "create") store.add({ id: p.doc, name: p.name, source });
+  if (p.kind === "create") store.add({ id: p.doc, name: p.name, source, space: p.workspace });
   else {
     breakStep();
     store.setSource(source, p.doc);
@@ -131,7 +131,7 @@ export function connect(told: Told): () => void {
   const offs = [
     useDocuments.subscribe((now, before) => {
       if (now.activeId !== before.activeId) send({ t: "active", id: now.activeId });
-      if (now.docs === before.docs) return;
+      if (now.docs === before.docs && now.spaces === before.spaces) return;
       clearTimeout(pause);
       pause = setTimeout(sync, PAUSE);
     }),

@@ -17,7 +17,7 @@ export const TOOLS = {
     reads: true,
   },
   list_diagrams: {
-    description: "The diagrams in the user's workspace, which one is open, and what you are allowed to do.",
+    description: "The user's workspaces and their pages, which page is open, and what you are allowed to do. A workspace is one Markdown file in a repository of the user's; every page of it is a diagram.",
     input: z.strictObject({}),
     reads: true,
   },
@@ -42,12 +42,12 @@ export const TOOLS = {
     reads: true,
   },
   create_diagram: {
-    description: "Propose a new diagram, from source text or a template. The user's other diagrams are left alone.",
-    input: z.strictObject({ name: z.string().trim().min(1).max(100), source: source.optional(), template: z.string().max(60).optional().describe("Template id from list_templates, instead of source"), summary, request_id: request }),
+    description: "Propose a new diagram, from source text or a template: a page of a workspace, or with a new workspace of its own. The user's other diagrams are left alone.",
+    input: z.strictObject({ name: z.string().trim().min(1).max(100), workspace: z.string().max(100).optional().describe("Workspace id from list_diagrams to add a page to. Without it, a new workspace, which is a file of its own"), source: source.optional(), template: z.string().max(60).optional().describe("Template id from list_templates, instead of source"), summary, request_id: request }),
     reads: false,
   },
   patch_diagram: {
-    description: "Propose changes to a diagram: add, update, move, connect or remove nodes and groups. All edits are shown to the user as one change. Prefer this to rewrite_diagram.",
+    description: "Propose changes to a diagram: add, update, move, connect, number or remove nodes, groups and connections. All edits are shown to the user as one change. Prefer this to rewrite_diagram.",
     input: z.strictObject({
       diagram,
       summary,
@@ -73,7 +73,7 @@ export const TOOLS = {
     reads: true,
   },
   request_commit: {
-    description: "Ask the user to commit a diagram to GitHub. They review it and choose the repository; you cannot commit yourself.",
+    description: "Ask the user to save a diagram's workspace to GitHub. They review it and choose the repository. md2arch is signed in to GitHub in their browser; you need no GitHub access and cannot commit yourself.",
     input: z.strictObject({ diagram, message: z.string().trim().min(1).max(200).describe("Suggested commit message"), request_id: request }),
     reads: false,
   },

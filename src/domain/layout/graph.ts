@@ -1,7 +1,7 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import type { Diagram } from "@/domain/dsl/types";
 import { clipToDiamond } from "./clip";
-import { groupHeader, nodeSize, textWidth } from "./size";
+import { edgeLabel, groupHeader, nodeSize } from "./size";
 import type { Point, Scene } from "./types";
 
 let elk: Promise<ELK> | null = null;
@@ -38,7 +38,7 @@ export async function layoutGraph(d: Diagram): Promise<Scene> {
       id: `e${i}`,
       sources: [e.from],
       targets: [e.to],
-      labels: e.label ? [{ text: e.label, width: textWidth(e.label, 12) + 12, height: 20 }] : [],
+      labels: edgeLabel(e).width ? [{ text: e.label ?? e.step, width: edgeLabel(e).width, height: edgeLabel(e).height, layoutOptions: { "elk.edgeLabels.inline": String(!!e.step) } }] : [],
     })),
     layoutOptions: {
       ...spacing,

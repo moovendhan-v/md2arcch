@@ -67,3 +67,13 @@ describe("agent edits", () => {
     expect(() => outcome(rewrite, `${SOURCE}x`)).toThrow("has changed");
   });
 });
+
+describe("agent steps", () => {
+  it("number connections and change a number without drawing the connection twice", () => {
+    const next = run({ op: "connect", from: "api", to: "db", label: "reads", step: "1" }, { op: "add_node", id: "q", label: "Jobs" }, { op: "connect", from: "api", to: "q", step: "2a" });
+    expect(diagram(next).edges.map((e) => [e.to, e.step])).toEqual([["db", "1"], ["q", "2a"]]);
+    expect(changesBetween(diagram(SOURCE), diagram(next)).list).toContainEqual({ type: "change", text: "API → DB (reads): step 1" });
+    expect(diagram(run({ op: "number_steps" })).edges[0].step).toBe("1");
+    expect(applyEdits(run({ op: "number_steps" }), [{ op: "number_steps", clear: true }])).toBe(SOURCE);
+  });
+});

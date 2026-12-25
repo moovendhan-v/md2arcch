@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { parse } from "@/domain/dsl/parse";
+import { parse, STEP } from "@/domain/dsl/parse";
 import { SHAPES, type Diagram } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveTo, removeNode, setDirection, setTitle, ungroup } from "@/domain/editor/node-edit";
+import { clearSteps, numberSteps } from "@/domain/editor/steps";
 
 /** The edits an agent can make. The same code checks them on the server and applies them in the browser. */
 
@@ -12,6 +13,7 @@ const icon = z.string().max(80).regex(/^[\w:-]+$/).describe("Icon name from list
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/).describe("Hex colour, such as #0ea5e9");
 const shape = z.enum(SHAPES);
 const arrow = z.enum(["->", "-->", "<->"]).describe("-> solid, --> dashed (asynchronous), <-> both ways");
+const step = z.string().regex(STEP).describe("Its place in the flow: 1, 2, then 3a and 3b for what happens side by side");
 const RESERVED = /^(group|entity|title|diagram|direction)$/;
 const fresh = id.refine((v) => !RESERVED.test(v), "is a reserved word").describe("Id for the new item; must not be in use");
 
@@ -21,8 +23,9 @@ export const editSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("update"), id: id.describe("Id of a node or group"), label: label.optional(), icon: icon.optional(), shape: shape.optional().describe("Nodes only"), color: color.nullable().optional().describe("null removes the colour") }),
   z.strictObject({ op: z.literal("remove"), id: id.describe("Id of a node or group; its connections go too"), keep_contents: z.boolean().optional().describe("For a group: keep what is in it") }),
   z.strictObject({ op: z.literal("move"), id, group: id.nullable().describe("Id of the group to move it into; null moves it out") }),
-  z.strictObject({ op: z.literal("connect"), from: id, to: id, label: label.optional(), arrow: arrow.optional() }),
+  z.strictObject({ op: z.literal("connect"), from: id, to: id, label: label.optional(), arrow: arrow.optional(), step: step.optional().describe("Its place in the flow: 1, 2, then 3a and 3b side by side. For a connection that exists, this changes its number") }),
   z.strictObject({ op: z.literal("disconnect"), from: id, to: id, label: label.optional().describe("Needed when several connections join the two") }),
+  z.strictObject({ op: z.literal("number_steps"), clear: z.boolean().optional().describe("Remove the numbers instead") }).describe("Number all connections in the order of the flow"),
   z.strictObject({ op: z.literal("set_title"), title: label }),
   z.strictObject({ op: z.literal("set_direction"), direction: z.enum(["right", "down"]) }),
 ]);
@@ -86,8 +89,9 @@ function applyEdit(source: string, e: Edit): string {
       const dashed = e.arrow === "-->";
       const both = e.arrow === "<->";
       // Asking twice must not draw it twice. In a sequence, a repeated message means something.
-      if (diagram.kind !== "sequence" && diagram.edges.some((x) => x.from === e.from && x.to === e.to && x.label === e.label && x.dashed === dashed && x.both === both)) return source;
-      return editEdge(connect(source, e.from, e.to), diagram.edges.length, { label: e.label, arrow: e.arrow });
+      const same = diagram.kind === "sequence" ? -1 : diagram.edges.findIndex((x) => x.from === e.from && x.to === e.to && x.label === e.label && x.dashed === dashed && x.both === both);
+      if (same >= 0) return e.step ? editEdge(source, same, { step: e.step }) : source;
+      return editEdge(connect(source, e.from, e.to), diagram.edges.length, { label: e.label, arrow: e.arrow, step: e.step });
     }
     case "disconnect": {
       const found = diagram.edges.flatMap((x, i) => (x.from === e.from && x.to === e.to && (e.label === undefined || x.label === e.label) ? [i] : []));
@@ -95,6 +99,8 @@ function applyEdit(source: string, e: Edit): string {
       if (found.length > 1) throw new EditError(`${found.length} connections go from "${e.from}" to "${e.to}"; say which with label`);
       return editEdge(source, found[0], null);
     }
+    case "number_steps":
+      return e.clear ? clearSteps(source) : numberSteps(source);
     case "set_title":
       return setTitle(source, e.title);
     case "set_direction":
@@ -156,15 +162,24 @@ export function changesBetween(before: Diagram, after: Diagram): Changes {
   }
   for (const [id, x] of old) if (!now.has(id)) list.push({ type: "remove", text: x.label });
 
-  const key = (e: Diagram["edges"][number]) => JSON.stringify([e.from, e.to, e.label, e.dashed, e.both]);
-  const text = (e: Diagram["edges"][number]) => `${name(e.from)} ${e.both ? "↔" : "→"} ${name(e.to)}${e.label ? ` (${e.label})` : ""}`;
+  const key = (e: Diagram["edges"][number]) => JSON.stringify([e.from, e.to, e.label, e.dashed, e.both, e.step]);
+  const text = (e: Diagram["edges"][number]) => `${e.step ? `${e.step}. ` : ""}${name(e.from)} ${e.both ? "↔" : "→"} ${name(e.to)}${e.label ? ` (${e.label})` : ""}`;
   const left = before.edges.map(key);
+  const fresh: Diagram["edges"] = [];
   after.edges.forEach((e, i) => {
     const at = left.indexOf(key(e));
     if (at >= 0) return void left.splice(at, 1);
     list.push({ type: "add", text: text(e) });
     marks.edges.push(i);
+    fresh.push(e);
   });
-  for (const k of left) list.push({ type: "remove", text: text(before.edges.find((e) => key(e) === k)!) });
+  for (const k of left) {
+    const e = before.edges.find((x) => key(x) === k)!;
+    // The same connection with another number is not a new one.
+    const at = fresh.findIndex((x) => key({ ...x, step: e.step }) === k);
+    const now = at < 0 ? undefined : fresh.splice(at, 1)[0];
+    if (!now) list.push({ type: "remove", text: text(e) });
+    else list[list.findIndex((c) => c.type === "add" && c.text === text(now))] = { type: "change", text: `${text({ ...now, step: undefined })}: ${now.step ? `step ${now.step}` : "no number"}` };
+  }
   return { list, marks };
 }

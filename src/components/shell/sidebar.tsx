@@ -1,84 +1,59 @@
 "use client";
 
-import { Copy, Database, GitBranch, ListOrdered, MoreHorizontal, Network, Plus, Trash2 } from "lucide-react";
+import { FolderGit2, ImagePlus, LayoutTemplate, PanelLeftClose, Shapes } from "lucide-react";
 import type { ReactNode } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { isDirty, useDocuments, type Doc } from "@/stores/documents";
-import { useUi } from "@/stores/ui";
+import { useUi, type Tab } from "@/stores/ui";
 
-const ICONS: Record<string, typeof Network> = { flowchart: GitBranch, erd: Database, sequence: ListOrdered };
+const TABS: [id: Tab, name: string, short: string, Icon: typeof Shapes][] = [
+  ["workspaces", "Workspaces", "Files", FolderGit2],
+  ["services", "Components", "Add", Shapes],
+  ["icons", "My icons", "Icons", ImagePlus],
+];
 
-function remove(doc: Doc) {
-  const { docs, remove, restore } = useDocuments.getState();
-  const index = docs.findIndex((d) => d.id === doc.id);
-  remove(doc.id);
-  toast(`Deleted "${doc.name}"`, { action: { label: "Undo", onClick: () => restore(doc, index) }, duration: 8000 });
-}
+const RAIL = "flex w-full flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-medium text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-primary/10 aria-selected:text-primary";
 
-/** Services to add and the document list: a column on wide screens, a drawer on narrower ones. */
-const TABS = [["services", "Services"], ["diagrams", "Diagrams"]] as const;
-
-export function Sidebar({ open, onClose, onNew, services }: { open: boolean; onClose(): void; onNew(): void; services: ReactNode }) {
-  const { docs, activeId, select, duplicate } = useDocuments();
-  const { sidebar: column, tab, set } = useUi();
+/** A rail to choose what the panel next to it shows. On narrow screens both are in a drawer. */
+export function Sidebar({ open, onClose, onSamples, panels }: { open: boolean; onClose(): void; onSamples(): void; panels: Record<Tab, ReactNode> }) {
+  const { sidebar: shown, setSidebar, tab, set } = useUi();
+  const [, name] = TABS.find(([id]) => id === tab)!;
   return (
     <>
       {open && <div aria-hidden className="absolute inset-0 z-20 bg-black/30 lg:hidden" onClick={onClose} />}
-      <nav
-        aria-label="Sidebar"
-        className={`w-64 shrink-0 flex-col border-r bg-muted max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-30 max-lg:shadow-xl lg:w-60 lg:bg-muted/40 ${open ? "max-lg:flex" : "max-lg:hidden"} ${column ? "lg:flex" : "lg:hidden"}`}
-      >
-        <div role="tablist" aria-label="Sidebar" className="m-2 mb-0 grid grid-cols-2 rounded-lg bg-muted p-0.5">
-          {TABS.map(([id, name]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className="h-7 rounded-md text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-background aria-selected:text-foreground aria-selected:shadow-sm" onClick={() => set({ tab: id })}>
-              {name}
-            </button>
-          ))}
+      <nav aria-label="Sidebar" className={`shrink-0 border-r bg-background max-lg:absolute max-lg:inset-y-0 max-lg:left-0 max-lg:z-30 max-lg:shadow-xl lg:flex ${open ? "flex" : "max-lg:hidden"}`}>
+        <div className="flex w-14 shrink-0 flex-col gap-1 border-r bg-muted/40 p-1">
+          <div role="tablist" aria-label="Sidebar" aria-orientation="vertical" className="flex flex-col gap-1">
+            {TABS.map(([id, label, short, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                title={label}
+                aria-selected={tab === id && (shown || open)}
+                className={RAIL}
+                onClick={() => {
+                  // The open one closes the panel, to leave more room for the diagram.
+                  if (!open) setSidebar(tab !== id || !shown);
+                  set({ tab: id });
+                }}
+              >
+                <Icon className="size-5" />
+                {short}
+              </button>
+            ))}
+          </div>
+          <button type="button" aria-label="Browse samples" title="Browse samples" className={RAIL} onClick={onSamples}>
+            <LayoutTemplate className="size-5" />
+            Samples
+          </button>
         </div>
-        {tab === "services" ? services : (
-        <>
-        <div className="p-2">
-          <Button variant="outline" size="sm" className="w-full" onClick={onNew}><Plus /> New diagram</Button>
+        <div role="tabpanel" aria-label={name} className={`w-60 min-w-0 flex-col ${shown ? "flex" : open ? "flex lg:hidden" : "hidden"}`}>
+          <div className="flex h-10 shrink-0 items-center justify-between border-b pr-1 pl-3">
+            <h2 className="text-sm font-semibold">{name}</h2>
+            <Button variant="ghost" size="icon-xs" aria-label="Close the panel" title="Close the panel" onClick={() => (open ? onClose() : setSidebar(false))}><PanelLeftClose /></Button>
+          </div>
+          {panels[tab]}
         </div>
-        <ul className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-          {docs.map((d) => {
-            const Icon = ICONS[/^\s*diagram\s+(\w+)/m.exec(d.source)?.[1] ?? ""] ?? Network;
-            const active = d.id === activeId;
-            return (
-              <li key={d.id} className={`group mb-0.5 flex items-center rounded-lg border ${active ? "border-border bg-background shadow-sm" : "border-transparent"}`}>
-                <Button
-                  variant="ghost"
-                  className="min-w-0 flex-1 justify-start gap-2"
-                  aria-current={active}
-                  onClick={() => {
-                    select(d.id);
-                    onClose();
-                  }}
-                >
-                  <Icon />
-                  <span className="truncate">{d.name}</span>
-                  {isDirty(d) && <span title="Uncommitted changes" className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Options for ${d.name}`} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100">
-                      <MoreHorizontal />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuItem onSelect={() => duplicate(d.id)}><Copy /> Duplicate</DropdownMenuItem>
-                    <DropdownMenuItem disabled={docs.length === 1} variant="destructive" onSelect={() => remove(d)}><Trash2 /> Delete</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">Saved in this browser</p>
-        </>
-        )}
       </nav>
     </>
   );

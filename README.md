@@ -33,13 +33,17 @@ URL to `<worker URL>/api/auth/github/callback`.
 
 ## Using the app
 
-- **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
+- **Views:** Diagram, Split or Code, with the code on the right. Drag the divider to resize; double-click it to reset.
+- **Workspaces and pages:** a workspace is one Markdown file in one of your repositories, and holds as many pages as
+  you like. The **Files** panel lists them by repository. Tabs above the diagram switch between pages.
+- **Steps:** numbers such as 1, 2, 3a and 3b on the connections show what happens next. The numbers button in the
+  toolbar adds them, renumbers, or goes through the diagram one step at a time. Click a connection to change its number.
 - **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes,
   and workflows such as release approval, ticket routing and payment retries.
-- **Services:** search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
+- **Add:** components from AWS, Azure, Google Cloud, Kubernetes and other tools, or your own. Search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
   inside, onto a node to connect it, or onto a connection to insert it.
 - **My icons:** add SVG, PNG or WebP files and use them like any service. They are written `icon: custom:name`,
-  stay in your browser, and go to `.md2arch/icons/` when you commit a diagram that uses them.
+  stay in your browser, and go to `.md2arch/icons/` when you save a diagram that uses them.
 - **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
   or select several nodes with Shift and draw one around them.
 - **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
@@ -72,7 +76,8 @@ Then open **Agents** in md2arch and turn it on. You choose what agents may do:
 - **Propose edits** (the default): each change is drawn on the canvas for you to accept or reject.
 - **Edit drafts:** changes appear at once. Each one is a single undo step.
 
-Agents can never commit to GitHub. They can ask, which opens the commit form for you. For UTCP, run
+Agents need no GitHub sign-in and can never commit. They can ask, which opens the save form in the tab where you
+are signed in. For UTCP, run
 `npx -y md2arch-mcp serve`; the manual is at `http://127.0.0.1:4127/utcp`.
 
 The browser and the agent must be on the same computer, so agents that run in the cloud cannot connect.
@@ -88,9 +93,14 @@ It is bundled into one file, with nothing else to install.
 
 ## GitHub sync
 
-- **Commit** writes to a branch. **Pull request** creates a branch, commits and opens a pull request;
+Diagrams are kept in this browser until you save them to a repository of yours.
+
+- A workspace is saved as `docs/architecture/<name>.md` unless you choose another path. Each page is a heading with a
+  `md2arch` code block under it. Anything else you write in the file is kept.
+- **Save** (Ctrl/⌘ S) writes to a branch. **Pull request** creates a branch, commits and opens a pull request;
   later saves update it.
-- A rendered `.svg` is committed next to the `.arch` file (optional), so reviewers can see the change.
+- A picture of each page is saved next to the file (optional) and shown in it on GitHub.
+- `.arch` files from earlier versions still open and save. Adding a page to one makes a new Markdown file.
 - The bar above the editor shows when the file changed on GitHub. **Pull** takes the new version;
   **Resolve** shows a diff when you also have local edits.
 - After a merge or close, **Switch to** the target branch carries on from there.
@@ -110,6 +120,8 @@ group app "Application" [color: #6366f1] {
 user -> web : HTTPS           # ->  solid    -->  dashed    <->  both ways
 web -> db
 ```
+
+Put a step in front of a connection to number it: `1. user -> web`, then `2a. web -> db` and `2b. web -> cache`.
 
 - Node: `id "Label" [icon: name, shape: box|pill|diamond|cylinder, color: #hex]`. Nodes used only in
   an edge are created automatically.

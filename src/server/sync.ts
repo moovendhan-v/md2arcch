@@ -10,9 +10,9 @@ export interface CommitInput {
   base?: string;
   path: string;
   content: string;
-  /** Rendered picture, committed next to the diagram. */
-  svg?: string;
-  /** Other files the diagram needs. */
+  /** Rendered pictures of the pages, committed next to the file. */
+  pictures?: { path: string; content: string }[];
+  /** Other files the diagrams need. */
   extra?: { path: string; content: string }[];
   message: string;
   /** Blob sha the file is expected to have; absent for a new file. */
@@ -30,11 +30,9 @@ export interface CommitResult {
 /** The id git gives this content, so no extra request is needed to learn it. */
 export const blobSha = (content: string) => createHash("sha1").update(`blob ${Buffer.byteLength(content)}\0${content}`).digest("hex");
 
-export const svgPath = (path: string) => path.replace(/\.arch$/, "") + ".svg";
-
-/** One commit holding the diagram (and its picture), optionally with a pull request. */
+/** One commit holding the file (and its pictures), optionally with a pull request. */
 export async function commitDiagram(gh: ReturnType<typeof github>, input: CommitInput): Promise<CommitResult> {
-  const { repo, branch, base, path, content, svg, message } = input;
+  const { repo, branch, base, path, content, pictures = [], message } = input;
   const head = await gh.head(repo, branch);
   // A pull request may start a new branch; a direct commit needs an existing one.
   const from = head ?? (base ? await gh.head(repo, base) : null);
@@ -45,7 +43,7 @@ export async function commitDiagram(gh: ReturnType<typeof github>, input: Commit
   if (current !== (input.sha ?? null) && current !== sha)
     throw new GitHubError(409, current ? `${path} on ${head ? branch : base} differs from the version you started from` : `${path} no longer exists on ${head ? branch : base}`);
 
-  const files = [{ path, content }, ...(svg ? [{ path: svgPath(path), content: svg }] : []), ...(input.extra ?? [])];
+  const files = [{ path, content }, ...pictures, ...(input.extra ?? [])];
   const parentTree = await gh.tipTree(repo, from);
   const tree = await gh.createTree(repo, parentTree, files);
   // No empty commits when nothing changed.
@@ -58,7 +56,7 @@ export async function commitDiagram(gh: ReturnType<typeof github>, input: Commit
     try {
       const pull =
         (await gh.openPulls(repo, branch, base))[0] ??
-        (await gh.createPull(repo, { title: message, head: branch, base, body: `Updates \`${path}\`.${svg ? `\n\nRendered: \`${svgPath(path)}\`` : ""}` }));
+        (await gh.createPull(repo, { title: message, head: branch, base, body: `Updates \`${path}\`.${pictures.length ? `\n\nPictures: ${pictures.map((p) => `\`${p.path}\``).join(", ")}` : ""}` }));
       result.pull = { number: pull.number, url: pull.html_url };
     } catch (e) {
       result.pullError = e instanceof Error ? e.message : "Could not open the pull request";

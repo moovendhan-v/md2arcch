@@ -58,6 +58,19 @@ export function useView(scene: Scene) {
     [glide],
   );
 
+  /** Bring this part close, with some of what is around it. */
+  const focus = useCallback(
+    (b: Box) => {
+      const el = svg.current;
+      if (!el?.clientWidth) return;
+      moved.current = true;
+      const [w, h] = [el.clientWidth, el.clientHeight - 140];
+      const z = clamp(Math.min(1.1, (w - 96) / b.width, (h - 32) / b.height));
+      glide({ z, x: w / 2 - (b.x + b.width / 2) * z, y: 72 + h / 2 - (b.y + b.height / 2) * z }, true);
+    },
+    [glide],
+  );
+
   const pan = useCallback(
     (dx: number, dy: number) => {
       cancelAnimationFrame(frame.current);
@@ -121,5 +134,5 @@ export function useView(scene: Scene) {
     };
   }, [fit, zoom]);
 
-  return { svg, view, fit, pan, zoom, reveal };
+  return { svg, view, fit, focus, pan, zoom, reveal };
 }

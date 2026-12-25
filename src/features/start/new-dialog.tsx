@@ -11,7 +11,7 @@ import { TEMPLATE_GROUPS, TEMPLATES, type Template } from "@/data/templates";
 import { parse } from "@/domain/dsl/parse";
 import { layout } from "@/domain/layout";
 import { PALETTES } from "@/domain/render/palette";
-import { useDocuments } from "@/stores/documents";
+import { repoOf, selectSpace, useDocuments } from "@/stores/documents";
 import { useUi } from "@/stores/ui";
 
 const BLANK = "diagram architecture\n";
@@ -38,16 +38,57 @@ function Thumbnail({ source }: { source: string }) {
 
 type Filter = "All" | (typeof TEMPLATE_GROUPS)[number];
 
-export function NewDialog({ open, onOpenChange, onFromRepo, welcome }: { open: boolean; onOpenChange(v: boolean): void; onFromRepo(): void; welcome?: boolean }) {
+/** Where something new goes: to a page of the open workspace, or to a workspace of its own. */
+export interface Target {
+  page: boolean;
+  /** The repository a new workspace is meant for. */
+  repo?: string;
+}
+
+export function useCreate({ page, repo }: Target) {
+  const space = useDocuments(selectSpace);
   const add = useDocuments((s) => s.add);
+  return (name: string, source: string) => add({ name, source, ...(page ? { space: space.id } : { repo }) });
+}
+
+/** A new workspace or a page of this one, and the repository a workspace is for. */
+export function TargetPicker({ target, onTarget }: { target: Target; onTarget(t: Target): void }) {
+  const spaces = useDocuments((s) => s.spaces);
+  const space = useDocuments(selectSpace);
+  const pinned = useUi((s) => s.repos);
+  const repos = [...new Set([...pinned, ...spaces.flatMap((s) => repoOf(s) ?? [])])].sort();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label="Create" className="flex min-w-0 rounded-lg bg-muted p-0.5">
+        {([[false, "New workspace"], [true, `Page in ${space.name}`]] as const).map(([page, name]) => (
+          <button key={name} type="button" aria-pressed={target.page === page} className="h-7 max-w-52 truncate rounded-md px-2.5 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm" onClick={() => onTarget({ ...target, page })}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {!target.page && repos.length > 0 && (
+        <label className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          for
+          <select aria-label="Repository" className="h-8 min-w-0 rounded-lg border bg-background px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" value={target.repo ?? ""} onChange={(e) => onTarget({ ...target, repo: e.target.value || undefined })}>
+            <option value="">this browser only</option>
+            {repos.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
+export function NewDialog({ open, onOpenChange, onFromRepo, welcome, target, onTarget }: { open: boolean; onOpenChange(v: boolean): void; onFromRepo(): void; welcome?: boolean; target: Target; onTarget(t: Target): void }) {
+  const addTo = useCreate(target);
   const setUi = useUi((s) => s.set);
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
   const create = (name: string, source: string, group?: Template["group"]) => {
-    add({ name, source });
+    addTo(name, source);
     const provider = group && PROVIDER[group];
     // The palette follows the cloud that was chosen.
-    setUi({ tab: "services", ...(provider ? { provider } : {}) });
+    if (provider) setUi({ provider });
     onOpenChange(false);
     setQuery("");
   };
@@ -62,9 +103,10 @@ export function NewDialog({ open, onOpenChange, onFromRepo, welcome }: { open: b
         className="flex h-[min(88dvh,860px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <div className="flex flex-col gap-3 border-b p-4">
           <DialogHeader>
-            <DialogTitle className="text-lg">{welcome ? "What are you building?" : "New diagram"}</DialogTitle>
+            <DialogTitle className="text-lg">{welcome ? "What are you building?" : target.page ? "New page" : "New workspace"}</DialogTitle>
             <DialogDescription>Pick the closest architecture and change it to match yours.</DialogDescription>
           </DialogHeader>
+          {!welcome && <TargetPicker target={target} onTarget={onTarget} />}
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative min-w-52 flex-1">
               <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

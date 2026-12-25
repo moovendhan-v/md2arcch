@@ -1,21 +1,25 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
+import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, ListOrdered, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Canvas, type Marks } from "@/components/diagram/canvas";
 import { ServicePalette } from "@/components/diagram/service-picker";
+import { MyIcons } from "@/components/diagram/my-icons";
 import { serviceOf, type Service } from "@/data/services";
 import type { CanvasActions } from "@/components/diagram/selection-bar";
 import type { Selection } from "@/components/diagram/selection";
 import { EXPORTS, Header, type ExportFormat } from "@/components/shell/header";
+import { PageTabs } from "@/components/shell/page-tabs";
 import { Sidebar } from "@/components/shell/sidebar";
+import { WorkspaceList } from "@/components/shell/workspace-list";
 import { Split } from "@/components/shell/split";
 import { Button } from "@/components/ui/button";
 import type { Direction } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, removeNode, setDirection, splitEdge, ungroup, type Look, type Place } from "@/domain/editor/node-edit";
+import { clearSteps, continueSteps, numberSteps, shiftSteps, tidySteps } from "@/domain/editor/steps";
 import { PALETTES } from "@/domain/render/palette";
 import { AgentsPanel, ReviewBar, WaitingBar } from "@/features/agents/agents-panel";
 import { accepted } from "@/features/agents/link";
@@ -31,12 +35,12 @@ import { SyncBar } from "@/features/github/sync-bar";
 import { useRepoIcons } from "@/features/github/use-repo-icons";
 import { useSync } from "@/features/github/use-sync";
 import { HelpDialog } from "@/features/help/help-dialog";
-import { NewDialog } from "@/features/start/new-dialog";
+import { NewDialog, type Target } from "@/features/start/new-dialog";
 import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
 import { api } from "@/services/api";
 import { useAgents } from "@/stores/agents";
-import { selectActive, useDocuments } from "@/stores/documents";
+import { repoOf, selectActive, selectSpace, textOf, useDocuments } from "@/stores/documents";
 import { breakStep, joinStep, redo, undo, useHistory } from "@/stores/history";
 import { useIcons } from "@/stores/icons";
 import { useUi } from "@/stores/ui";
@@ -74,6 +78,9 @@ type DialogName = "new" | "analyze" | "open" | "commit" | "command" | "help";
 function Studio() {
   const doc = useDocuments(selectActive);
   const docs = useDocuments((s) => s.docs);
+  const spaces = useDocuments((s) => s.spaces);
+  const space = useDocuments(selectSpace);
+  const text = textOf(space, docs);
   const { setSource, select } = useDocuments.getState();
   const { view, setView, sidebar, setSidebar, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
@@ -89,9 +96,10 @@ function Studio() {
   const source = proposed ?? doc.source;
   const { diagram, scene, problems, error } = useDiagram(source, phone ? phoneDirection : undefined);
   const { resolvedTheme, setTheme } = useTheme();
-  const signedIn = !!useQuery({ queryKey: ["me"], queryFn: api.me }).data?.user;
-  const sync = useSync(doc, signedIn);
-  useRepoIcons(doc, signedIn);
+  const me = useQuery({ queryKey: ["me"], queryFn: api.me }).data;
+  const signedIn = !!me?.user;
+  const sync = useSync(space, text, signedIn);
+  useRepoIcons(doc, space, signedIn);
   const palette = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
   const content = useRef<SVGGElement>(null);
   const editor = useRef<EditorHandle>(null);
@@ -100,6 +108,18 @@ function Studio() {
   const [message, setMessage] = useState<string>();
   const [dialog, setDialog] = useState<DialogName | null>(welcomed ? null : "new");
   useEffect(() => setUi({ welcomed: true }), [setUi]);
+  const [target, setTarget] = useState<Target>({ page: false });
+  const create = (next: Partial<Target> = {}) => {
+    setDrawer(false);
+    setTarget({ page: false, repo: repoOf(space), ...next });
+    setDialog("new");
+  };
+  /** Ctrl+S and every Save button. */
+  const save = () => {
+    if (signedIn) setDialog("commit");
+    else if (me?.configured) toast("Sign in with GitHub to save this to your repository", { description: "Until then it is kept in this browser.", action: { label: "Sign in", onClick: () => window.open("/api/auth/github/login", "_self") } });
+    else toast("Kept in this browser", { description: "GitHub is not set up on this server." });
+  };
   const toggle = (name: DialogName) => (open: boolean) => {
     if (!open) setWelcome(false);
     setDialog(open ? name : null);
@@ -132,8 +152,14 @@ function Studio() {
     setPicked({ doc: doc.id, selection: { kind, id: r.id }, ...(name ? { naming: r.id, fresh: true } : {}) });
   };
   const lookOf = (s: Service): Look => ({ label: s.name, icon: s.icon, shape: s.shape, color: s.color });
-  const place = (s: Service, at: Place) =>
-    s.boundary ? addGroup(doc.source, lookOf(s), { group: at.group }) : addNode(doc.source, diagram.kind, lookOf(s), at);
+  const place = (s: Service, at: Place) => {
+    if (s.boundary) return addGroup(doc.source, lookOf(s), { group: at.group });
+    const r = addNode(doc.source, diagram.kind, lookOf(s), at);
+    // In a numbered diagram, what is added is the next step.
+    return at.from ? { ...r, source: continueSteps(r.source, diagram.edges.length) } : r;
+  };
+  /** After something went, the numbers close up, if they had no gaps before. */
+  const without = (next: string) => (tidySteps(doc.source) === doc.source ? tidySteps(next) : next);
   const wrap = (ids: string[], s: Service) => added("group", addGroup(doc.source, lookOf(s), { around: ids }), s.unnamed);
 
   const openReview = (p: (typeof proposals)[number]) => {
@@ -167,7 +193,11 @@ function Studio() {
 
   const actions: CanvasActions = {
     add: (s, at) => added(s.boundary ? "group" : "node", place(s, at), s.unnamed),
-    insert: (index, s) => added("node", splitEdge(doc.source, index, diagram.kind, lookOf(s)), s.unnamed),
+    insert: (index, s) => {
+      const r = splitEdge(doc.source, index, diagram.kind, lookOf(s));
+      added("node", { ...r, source: shiftSteps(r.source, index) }, s.unnamed);
+    },
+    number: (clear) => change(clear ? clearSteps(doc.source) : numberSteps(doc.source)),
     replace: (id, s) => {
       const node = scene?.nodes.find((n) => n.id === id);
       // Keep a name the user gave; a service's own name follows the service.
@@ -177,7 +207,7 @@ function Studio() {
     wrap,
     duplicate: (id) => added("node", duplicateNode(doc.source, id)),
     connect: (from, to) => {
-      change(connect(doc.source, from, to));
+      change(continueSteps(connect(doc.source, from, to), diagram.edges.length));
       choose({ kind: "edge", index: diagram.edges.length });
     },
     rename: (id, label) => {
@@ -199,9 +229,9 @@ function Studio() {
     moveTo: (id, group) => change(moveTo(doc.source, id, group)),
     edge: (index, look) => change(editEdge(doc.source, index, look)),
     remove: (s, deep) => {
-      if (s.kind === "edge") change(editEdge(doc.source, s.index, null));
-      else if (s.kind === "group" && !deep) change(ungroup(doc.source, s.id));
-      else change((s.kind === "many" ? s.ids : [s.id]).reduce(removeNode, doc.source));
+      if (s.kind === "edge") change(without(editEdge(doc.source, s.index, null)));
+      else if (s.kind === "group" && !deep) change(without(ungroup(doc.source, s.id)));
+      else change(without((s.kind === "many" ? s.ids : [s.id]).reduce(removeNode, doc.source)));
       choose(null);
     },
     showCode: (s) => {
@@ -218,7 +248,7 @@ function Studio() {
 
   const onExport = async (format: ExportFormat) => {
     try {
-      if (format === "source") return download(`${doc.name}.arch`, new Blob([doc.source], { type: "text/plain" }));
+      if (format === "source") return download(`${space.name}.md`, new Blob([text], { type: "text/markdown" }));
       if (!scene || !content.current) return void toast.error("There is nothing to export yet");
       const svg = toSvg(content.current, scene, palette.background);
       if (format === "copy") {
@@ -235,11 +265,15 @@ function Studio() {
   const onTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark");
   const onMenu = () => (matchMedia("(max-width: 1023px)").matches ? setDrawer((v) => !v) : setSidebar(!sidebar));
 
+  const onSave = useEffectEvent(save);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setDialog((d) => (d === "command" ? null : "command"));
+      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!document.querySelector("[role=dialog]")) onSave();
       } else if (e.key === "Escape" && !e.defaultPrevented) {
         setPicked(null);
         setDrawer(false);
@@ -260,13 +294,15 @@ function Studio() {
     dialog !== "command"
       ? []
       : [
-          { id: "new", group: "Actions", name: "New diagram", icon: <Plus />, run: () => setDialog("new") },
+          { id: "new", group: "Actions", name: "New workspace", icon: <Plus />, run: () => create() },
+          { id: "page", group: "Actions", name: "New page in this workspace", icon: <Plus />, run: () => create({ page: true }) },
+          ...(diagram.kind !== "erd" && diagram.edges.length ? [{ id: "steps", group: "Actions", name: "Number the steps (1, 2, 3a, 3b)", icon: <ListOrdered />, run: () => actions.number() }] : []),
           { id: "agents", group: "Actions", name: "Agents (MCP and UTCP)", icon: <Plug />, run: () => setPanel(true) },
           { id: "repo", group: "Actions", name: "Diagram from a repository", icon: <Sparkles />, run: () => setDialog("analyze") },
           ...(signedIn
             ? [
                 { id: "open", group: "Actions", name: "Open from GitHub", icon: <FolderGit2 />, run: () => setDialog("open") },
-                { id: "commit", group: "Actions", name: "Commit to GitHub", icon: <GitCommitHorizontal />, run: () => setDialog("commit") },
+                { id: "commit", group: "Actions", name: "Save to GitHub", icon: <GitCommitHorizontal />, run: save },
               ]
             : []),
           ...EXPORTS.map(([format, name]) => ({ id: format, group: "Export", name, icon: format === "copy" ? <Copy /> : <Download />, run: () => void onExport(format) })),
@@ -285,7 +321,7 @@ function Studio() {
               choose({ kind: "node", id: n.id });
             },
           })),
-          ...docs.filter((d) => d.id !== doc.id).map((d) => ({ id: d.id, group: "Go to diagram", name: d.name, icon: <FileText />, run: () => select(d.id) })),
+          ...docs.filter((d) => d.id !== doc.id).map((d) => ({ id: d.id, group: "Go to page", name: d.space === space.id ? d.name : `${spaces.find((s) => s.id === d.space)?.name} / ${d.name}`, icon: <FileText />, run: () => select(d.id) })),
         ];
 
   return (
@@ -293,18 +329,24 @@ function Studio() {
       <Header
         onMenu={onMenu}
         onSearch={() => setDialog("command")}
-        onNew={() => setDialog("new")}
-        onAnalyze={() => setDialog("analyze")}
+        onNew={() => create()}
+        onAnalyze={() => { setTarget({ page: false, repo: repoOf(space) }); setDialog("analyze"); }}
         onOpen={() => setDialog("open")}
-        onCommit={() => setDialog("commit")}
+        onCommit={save}
         onAgents={() => (panel ? setPanel(false) : proposals.length && !review ? openReview(proposals[0]) : setPanel(true))}
         waiting={agents === "on" || proposals.length ? proposals.length : null}
         onTheme={onTheme}
         onExport={(f) => void onExport(f)}
       />
-      {signedIn && doc.link && <SyncBar key={doc.id} doc={doc} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
+      {signedIn && space.link && <SyncBar key={space.id} space={space} text={text} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
       <div className="relative flex min-h-0 flex-1 max-sm:flex-col">
-        <Sidebar open={drawer} onClose={() => setDrawer(false)} onNew={() => setDialog("new")} services={<ServicePalette key={diagram.kind} kind={diagram.kind} hint={hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} />} />
+        <Sidebar open={drawer} onClose={() => setDrawer(false)} onSamples={() => create()} panels={{
+          workspaces: <WorkspaceList signedIn={signedIn} configured={!!me?.configured} onNew={(repo) => create({ repo })} onAddRepo={() => { setDrawer(false); setDialog("open"); }} onDone={() => setDrawer(false)} />,
+          services: <ServicePalette key={diagram.kind} kind={diagram.kind} hint={hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} used={diagram.nodes.flatMap((n) => n.icon ?? [])} />,
+          icons: <div className="min-h-0 flex-1 overflow-auto p-2"><MyIcons onPick={fromPalette} draggable={!phone} /></div>,
+        }} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageTabs onAdd={() => create({ page: true })} />
         <Split
           editor={
             looking && review?.after !== undefined ? (
@@ -359,7 +401,7 @@ function Studio() {
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
                     <p className="font-medium">Nothing here yet</p>
                     <p className="text-sm text-muted-foreground">{phone ? "Tap Add to place your first service." : "Drag a service here, or press / to search."}</p>
-                    <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => setDialog("new")}>Browse samples</Button>
+                    <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => create()}>Browse samples</Button>
                   </div>
                 )}
                 {problems.length > 0 && view === "diagram" && (
@@ -377,6 +419,7 @@ function Studio() {
             )
           }
         />
+        </div>
         {panel && (
           <AgentsPanel
             onClose={() => {
@@ -399,10 +442,10 @@ function Studio() {
           />
         )}
       </div>
-      <NewDialog welcome={welcome} open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} />
-      <AnalyzeDialog open={dialog === "analyze"} onOpenChange={toggle("analyze")} />
-      <OpenDialog open={dialog === "open"} onOpenChange={toggle("open")} />
-      {dialog === "commit" && <CommitDialog doc={doc} pull={sync.pull} suggested={message} onClose={() => { setDialog(null); setMessage(undefined); }} />}
+      <NewDialog welcome={welcome} open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} target={target} onTarget={setTarget} />
+      <AnalyzeDialog open={dialog === "analyze"} onOpenChange={toggle("analyze")} target={target} onTarget={setTarget} />
+      {dialog === "open" && <OpenDialog open onOpenChange={toggle("open")} />}
+      {dialog === "commit" && <CommitDialog space={space} pull={sync.pull} suggested={message} onClose={() => { setDialog(null); setMessage(undefined); }} />}
       <CommandMenu open={dialog === "command"} onOpenChange={toggle("command")} commands={commands} />
       <HelpDialog open={dialog === "help"} onOpenChange={toggle("help")} />
     </div>
