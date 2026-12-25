@@ -55,7 +55,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: #4f46e5;
+  --primary: #2563eb;
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -66,7 +66,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: #6366f1;
+  --ring: #3b82f6;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -90,7 +90,7 @@
   --card-foreground: #fafafa;
   --popover: #0c0c0e;
   --popover-foreground: #fafafa;
-  --primary: #6366f1;
+  --primary: #3b82f6;
   --primary-foreground: #ffffff;
   --secondary: #18181b;
   --secondary-foreground: #fafafa;
@@ -101,7 +101,7 @@
   --destructive: #f87171;
   --border: #27272a;
   --input: #27272a;
-  --ring: #818cf8;
+  --ring: #60a5fa;
   --chart-1: #60a5fa;
   --chart-2: #a78bfa;
   --chart-3: #f472b6;
@@ -135,3 +135,25 @@
 [data-canvas] [data-step="label"] {
   transform-origin: right;
 }
+
+/* The text of a document. */
+.paper :is(p, ul, ol, table, blockquote, pre) { margin-block: 0.75rem; }
+.paper header p { margin-block: 0.25rem; line-height: 1.4; }
+.paper h2 { margin-top: 2rem; margin-bottom: 0.5rem; font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+.paper section:first-child > h2:first-child { margin-top: 0.5rem; }
+.paper h3 { margin-top: 1.5rem; margin-bottom: 0.25rem; font-size: 1.15rem; font-weight: 650; }
+.paper h4 { margin-top: 1.25rem; font-weight: 650; }
+.paper :is(p, li) { line-height: 1.65; }
+.paper ul:not([class]) { list-style: disc; padding-left: 1.4rem; }
+.paper ol:not([class]) { list-style: decimal; padding-left: 1.4rem; }
+.paper ul.contains-task-list { padding-left: 0.2rem; }
+.paper p a, .paper li a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.paper blockquote { border-left: 3px solid var(--primary); padding-left: 1rem; color: var(--muted-foreground); }
+.paper code { border-radius: 5px; background: var(--muted); padding: 0.1em 0.35em; font-size: 0.88em; }
+.paper pre { overflow: auto; border-radius: 10px; background: var(--muted); padding: 0.9rem 1rem; line-height: 1.55; }
+.paper pre code { padding: 0; background: none; }
+.paper table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.paper :is(th, td) { border-bottom: 1px solid var(--border); padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+.paper th { font-weight: 650; }
+.paper hr { margin-block: 2rem; }
+.paper img { max-width: 100%; border-radius: 10px; }

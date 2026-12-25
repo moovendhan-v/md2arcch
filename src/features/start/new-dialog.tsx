@@ -15,7 +15,7 @@ import { repoOf, selectSpace, useDocuments } from "@/stores/documents";
 import { useUi } from "@/stores/ui";
 
 const BLANK = "diagram architecture\n";
-const PROVIDER = { AWS: "aws", Azure: "azure", "Google Cloud": "gcp", Kubernetes: "k8s", Workflows: undefined, General: undefined } as const;
+const PROVIDER = { AWS: "aws", Azure: "azure", "Google Cloud": "gcp", Kubernetes: "k8s", Workflows: undefined, Documents: undefined, General: undefined } as const;
 
 const CARD = "flex flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm outline-none transition hover:-translate-y-0.5 hover:border-ring hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none";
 
@@ -82,10 +82,15 @@ export function TargetPicker({ target, onTarget }: { target: Target; onTarget(t:
 export function NewDialog({ open, onOpenChange, onFromRepo, welcome, target, onTarget }: { open: boolean; onOpenChange(v: boolean): void; onFromRepo(): void; welcome?: boolean; target: Target; onTarget(t: Target): void }) {
   const addTo = useCreate(target);
   const setUi = useUi((s) => s.set);
+  const setView = useUi((s) => s.setView);
   const [filter, setFilter] = useState<Filter>("All");
   const [query, setQuery] = useState("");
-  const create = (name: string, source: string, group?: Template["group"]) => {
-    addTo(name, source);
+  const addBook = useDocuments((s) => s.addBook);
+  const create = (name: string, source: string, group?: Template["group"], document?: string) => {
+    if (document && !target.page) {
+      addBook(name, document, target.repo);
+      setView("document");
+    } else addTo(name, source);
     const provider = group && PROVIDER[group];
     // The palette follows the cloud that was chosen.
     if (provider) setUi({ provider });
@@ -133,7 +138,7 @@ export function NewDialog({ open, onOpenChange, onFromRepo, welcome, target, onT
         <ul className="grid min-h-0 flex-1 auto-rows-min grid-cols-1 gap-3 overflow-auto bg-muted/40 p-4 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((t) => (
             <li key={t.id} className="flex">
-              <button type="button" className={`${CARD} w-full`} onClick={() => create(t.name, t.source, t.group)}>
+              <button type="button" className={`${CARD} w-full`} onClick={() => create(t.name, t.source, t.group, t.document)}>
                 <Thumbnail source={t.source} />
                 <span className="flex flex-1 flex-col gap-0.5 px-3 py-2.5">
                   <span className="flex items-baseline justify-between gap-2 font-medium">

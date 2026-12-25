@@ -5,11 +5,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 const SYNTAX: [name: string, code: string][] = [
   ["Diagram type", "diagram flowchart   # architecture, erd, sequence"],
   ["A node", 'api "API" [icon: nodejs]'],
-  ["Shapes", "db [shape: cylinder]   # box, pill, diamond"],
-  ["Connections", "a -> b : label\na --> b   # dashed\na <-> b   # both ways"],
+  ["Small text", 'api "AWS Lambda | Create order" [icon: aws-lambda]'],
+  ["Shapes", "db [shape: cylinder]   # box, pill, diamond, text"],
+  ["Connections", "a -> b : label\na --> b   # dashed\na <-> b   # both ways\na -> b : SQL [color: #16a34a]"],
   ["Steps", "1. users -> api\n2. api -> orders\n3a. orders -> db\n3b. orders -> queue"],
   ["A group", 'group cloud "Cloud" [color: #6366f1] {\n  api\n}'],
   ["A table", "entity users {\n  id uuid pk\n}"],
+  ["In a document", "```arch\ndiagram architecture\nweb -> api\n```"],
+  ["Workflow rows", "```flows\n# Place an order [color: #1d63b0]\nShop page | Cart and address\n-> Shop API [icon: aws-fargate] | Checks stock\n```"],
+  ["Columns", "```columns\n# Network\n- Two zones\n```"],
 ];
 
 const KEYS: [keys: string, does: string][] = [
@@ -21,7 +25,9 @@ const KEYS: [keys: string, does: string][] = [
   ["Click", "Select a node, group or line and change it"],
   ["Double-click", "Rename"],
   ["Drag the +", "Connect to another node, or add a new one"],
+  ["Drag the end of a line", "Point it at another node or group"],
   ["Double-click empty space, /", "Add a service"],
+  ["V, H, B, C, T", "Select, move the view, boundary, connect, text"],
   ["Tab", "Add what comes after the selected node"],
   ["Drag a node", "Move it into or out of a boundary"],
   ["Shift + click or drag", "Select several nodes"],

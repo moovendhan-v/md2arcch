@@ -3,15 +3,20 @@ import { persist } from "zustand/middleware";
 
 import type { Library } from "@/data/services";
 
-export type Tab = "workspaces" | "services" | "icons";
-export type View = "code" | "split" | "diagram";
+export type View = "document" | "code" | "split" | "diagram";
+/** What the panel beside the canvas lists. */
+export type Panel = "library" | "mine";
+
+/** The code as components to click, or as text. */
+export type Writing = "components" | "code";
 
 interface Ui {
   view: View;
+  writing: Writing;
   /** Editor width in split view, in percent. */
   split: number;
-  sidebar: boolean;
-  tab: Tab;
+  /** Null while it is closed. */
+  panel: Panel | null;
   /** The library whose services are listed. */
   provider: Library;
   /** Repositories that are listed even while no workspace of theirs is open. */
@@ -22,28 +27,27 @@ interface Ui {
   tipsSeen: boolean;
   setView(view: View): void;
   setSplit(split: number): void;
-  setSidebar(open: boolean): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "tab" | "provider" | "welcomed" | "repos">>): void;
+  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos">>): void;
 }
 
 export const useUi = create<Ui>()(
   persist(
     (set) => ({
       view: "diagram",
+      writing: "components",
       split: 34,
-      sidebar: true,
-      tab: "services",
+      panel: "library",
       provider: "aws",
       repos: [],
       welcomed: false,
       tipsSeen: false,
-      setView: (view) => set({ view }),
+      // Whoever asks for the code gets the code; beside the diagram it stays as it was.
+      setView: (view) => set(view === "code" ? { view, writing: "code" } : { view }),
       setSplit: (split) => set({ split: Math.min(70, Math.max(20, split)) }),
-      setSidebar: (sidebar) => set({ sidebar }),
       hideTips: () => set({ tipsSeen: true }),
       set,
     }),
-    { name: "md2arch.ui", version: 2, migrate: (old) => ({ ...(old as Ui), tab: (old as { tab: string }).tab === "diagrams" ? "workspaces" : "services" }), skipHydration: true },
+    { name: "md2arch.ui", version: 3, migrate: (old) => ({ ...(old as Ui), panel: "library" }), skipHydration: true },
   ),
 );

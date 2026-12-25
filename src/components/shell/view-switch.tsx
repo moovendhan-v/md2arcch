@@ -1,12 +1,13 @@
 "use client";
 
-import { Code2, Columns2, Network } from "lucide-react";
+import { Code2, Columns2, FileText, Network } from "lucide-react";
 import { useUi, type View } from "@/stores/ui";
 
 const VIEWS: { id: View; name: string; Icon: typeof Code2 }[] = [
-  { id: "diagram", name: "Diagram", Icon: Network },
-  { id: "split", name: "Split", Icon: Columns2 },
+  { id: "document", name: "Document", Icon: FileText },
   { id: "code", name: "Code", Icon: Code2 },
+  { id: "split", name: "Split", Icon: Columns2 },
+  { id: "diagram", name: "Canvas", Icon: Network },
 ];
 
 export function ViewSwitch({ className = "" }: { className?: string }) {

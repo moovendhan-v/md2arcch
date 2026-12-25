@@ -92,11 +92,11 @@ function ReviewCard({ review, waiting, canCommit, onAccept, onReject, onCommit, 
       {!commit && !problem && !changes.list.length && <p className="text-sm text-muted-foreground">Only the text changes; the drawing stays the same.</p>}
       {commit && !canCommit && <p className="text-sm text-muted-foreground">Sign in with GitHub first.</p>}
       <div className="grid grid-cols-2 gap-2 pt-1">
-        <Button disabled={!!problem || (commit && !canCommit)} onClick={() => (commit ? onCommit(p) : onAccept(p))}>{commit ? <GitCommitHorizontal /> : <Check />} {commit ? "Review and commit" : "Accept"}</Button>
+        <Button disabled={!!problem || (commit && !canCommit)} onClick={() => (commit ? onCommit(p) : onAccept(p))}>{commit ? <GitCommitHorizontal /> : <Check />} {commit ? "Review and commit" : "Apply to canvas"}</Button>
         <Button variant="outline" onClick={() => onReject(p)}><X /> Reject</Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        {commit ? "" : "Undo takes it back. Nothing goes to GitHub until you commit."}
+        {commit ? "" : "Undo takes it back. Commit separately to save to GitHub."}
         {waiting > 1 && ` ${waiting - 1} more waiting.`}
       </p>
     </section>
@@ -148,7 +148,7 @@ export function AgentsPanel({ onClose, review, onReview, onAccept, onReject, onC
           {[
             ["Connect", "Run one command to add md2arch to your agent. It works over MCP and UTCP."],
             ["Ask", "“Add a cache between the app and the database.”"],
-            ["Review", "See the change on the canvas, then accept or reject it."],
+            ["Review", "See the change on the canvas, then apply or reject it."],
           ].map(([title, text], i) => (
             <li key={title} className="flex gap-3">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
@@ -244,7 +244,7 @@ export function ReviewBar({ review, before, onBefore, onAccept, onReject }: { re
           ))}
         </div>
       )}
-      <Button size="sm" disabled={!fits} onClick={() => onAccept(p)}><Check /> Accept</Button>
+      <Button size="sm" disabled={!fits} onClick={() => onAccept(p)}><Check /> Apply</Button>
       <Button size="sm" variant="ghost" onClick={() => onReject(p)}><X /> Reject</Button>
     </div>
   );

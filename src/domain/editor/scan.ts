@@ -1,8 +1,8 @@
-import { ARROW_SPLIT, ARROWS, DECL, stripComment, takeStep } from "@/domain/dsl/parse";
+import { ARROW_SPLIT, ARROWS, DECL, stripComment, takeColor, takeStep } from "@/domain/dsl/parse";
 
 export type Line =
   | { kind: "node" | "group" | "entity"; id: string; label?: string; attrs: string[]; end: number; parent?: string }
-  | { kind: "edge"; ids: string[]; arrows: string[]; label?: string; /** Of the first arrow; each next one is a step on. */ step?: string }
+  | { kind: "edge"; ids: string[]; arrows: string[]; label?: string; /** Of the first arrow; each next one is a step on. */ step?: string; color?: string }
   | { kind: "directive" | "close" | "other" };
 
 /** What each source line is, read the way the parser reads it. `end` is the last line of a block. */
@@ -31,14 +31,15 @@ export function scan(source: string): Line[] {
     const block = /^(group|entity)\s+(.+)$/.exec(text);
     const isBlock = block && !ARROW_SPLIT.test(block[2]);
     if (!isBlock && ARROW_SPLIT.test(text.replace(/"[^"]*"/g, '""'))) {
-      const { step, rest } = takeStep(text);
+      const { step, rest: numbered } = takeStep(text);
+      const { color, rest } = takeColor(numbered);
       const colon = rest.indexOf(":");
       const parts = (colon < 0 ? rest : rest.slice(0, colon)).trim().split(ARROW_SPLIT);
       const label = colon < 0 ? undefined : rest.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
       const ids = parts.filter((_, i) => i % 2 === 0);
       // The parser reports such a line and draws nothing for it.
       if (ids.length < 2 || ids.some((id) => !/^[A-Za-z_][\w.-]*$/.test(id))) return push({ kind: "other" });
-      return push({ kind: "edge", ids, arrows: parts.filter((_, i) => i % 2 === 1), label, step });
+      return push({ kind: "edge", ids, arrows: parts.filter((_, i) => i % 2 === 1), label, step, color });
     }
     const m = DECL.exec(isBlock ? block[2] : text);
     if (!m || !!m[4] !== !!isBlock) return push({ kind: "other" });

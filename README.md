@@ -33,9 +33,12 @@ URL to `<worker URL>/api/auth/github/callback`.
 
 ## Using the app
 
-- **Views:** Diagram, Split or Code, with the code on the right. Drag the divider to resize; double-click it to reset.
+- **Document:** the whole Markdown file beside the page it makes. Write text, and put diagrams in ` ```arch ` (or
+  ` ```md2arch `) blocks. ` ```flows ` draws one row per workflow and ` ```columns ` short lists side by side. The line
+  under the title can be `left | right | small`. Click a diagram to edit it on the canvas. **Print or PDF** prints the page.
+- **Canvas, Split and Code:** one diagram at a time, with the code on the left. Drag the divider to resize; double-click it to reset.
 - **Workspaces and pages:** a workspace is one Markdown file in one of your repositories, and holds as many pages as
-  you like. The **Files** panel lists them by repository. Tabs above the diagram switch between pages.
+  you like. The menu button lists them by repository. The name at the top switches between pages.
 - **Steps:** numbers such as 1, 2, 3a and 3b on the connections show what happens next. The numbers button in the
   toolbar adds them, renumbers, or goes through the diagram one step at a time. Click a connection to change its number.
 - **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes,
@@ -44,10 +47,17 @@ URL to `<worker URL>/api/auth/github/callback`.
   inside, onto a node to connect it, or onto a connection to insert it.
 - **My icons:** add SVG, PNG or WebP files and use them like any service. They are written `icon: custom:name`,
   stay in your browser, and go to `.md2arch/icons/` when you save a diagram that uses them.
+- **Tools:** at the left edge: add, select (V), move the view (H), boundary (B), connect (C) and text (T).
+- **Small text and colours:** `"AWS Lambda | Create order"` puts the second part under the name, and
+  `a -> b : SQL [color: #16a34a]` colours a connection.
+- **Replace an icon:** select a service, press **Replace icon** in the Icons panel and click the new one.
 - **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
   or select several nodes with Shift and draw one around them.
 - **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
-  service on empty space. Drag a node's **+** to connect it. The code changes with every edit.
+  service on empty space. Drag a node's **+** to connect it. Drag either end of a
+  connection to another node or boundary to point it there. The code changes with every edit.
+- **Components:** next to the code, the same diagram as a list: sections with their components, and the connections.
+  Rename, change icons, add, connect, or drag a component to another section. The code follows, so there is no syntax to remember.
 - **Undo and redo:** Ctrl/⌘ Z and Ctrl/⌘ Shift Z cover the code and the diagram in one history.
 - **Keyboard:** with the diagram focused, arrow keys move between nodes, Tab adds what comes next,
   Enter renames, Ctrl/⌘ D duplicates, Delete removes, and / searches services.

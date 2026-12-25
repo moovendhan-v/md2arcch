@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Trash2, Upload } from "lucide-react";
+import { MoreHorizontal, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -30,17 +30,25 @@ async function upload(files: Iterable<File>) {
 }
 
 /** The user's own icons: add files, then use them like any service. */
-export function MyIcons({ onPick, draggable }: { onPick(s: Service): void; draggable?: boolean }) {
+export function MyIcons({ onPick, draggable, search }: { onPick(s: Service): void; draggable?: boolean; /** On a panel of its own, with a search. */ search?: boolean }) {
   const { icons, rename, remove } = useIcons();
   const [over, setOver] = useState(false);
+  const [query, setQuery] = useState("");
+  const words = query.trim().toLowerCase();
   const [asking, setAsking] = useState<{ what: "rename" | "remove"; icon: MyIcon } | null>(null);
   const [name, setName] = useState("");
   const uses = asking ? useDocuments.getState().docs.filter((d) => customIn(d.source).includes(asking.icon.icon)) : [];
 
   return (
     <section aria-label="My icons">
+      {search && icons.length > 0 && (
+        <label className="relative mb-3 block">
+          <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" aria-label="Search my icons" placeholder="Search icons" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      )}
       <label
-        className={`mb-2 flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:border-ring hover:text-foreground ${over ? "border-primary bg-primary/10" : ""}`}
+        className={`mb-2 flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-6 text-center text-xs text-muted-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:border-ring hover:text-foreground ${over ? "border-primary bg-primary/10" : ""}`}
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes("Files")) return;
           e.preventDefault();
@@ -54,7 +62,7 @@ export function MyIcons({ onPick, draggable }: { onPick(s: Service): void; dragg
         }}
       >
         <Upload className="size-5" />
-        <span className="font-medium text-foreground">Add icons</span>
+        <span className="text-sm"><span className="font-medium text-primary underline underline-offset-2">Upload icons</span> or drop files here</span>
         SVG, PNG or WebP
         <input
           type="file"
@@ -68,8 +76,9 @@ export function MyIcons({ onPick, draggable }: { onPick(s: Service): void; dragg
           }}
         />
       </label>
+      {search && icons.length > 0 && <h3 className="mt-4 mb-2 flex items-center gap-2 text-xs font-semibold">Project icons <span className="rounded-full bg-muted px-1.5 font-normal text-muted-foreground tabular-nums">{icons.length}</span></h3>}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-0.5">
-        {icons.map((i) => (
+        {icons.filter((i) => `${i.name} ${i.icon}`.toLowerCase().includes(words)).map((i) => (
           <li key={i.icon} className="group relative">
             <button
               type="button"

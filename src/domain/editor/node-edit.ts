@@ -65,7 +65,7 @@ function ids(lines: Line[]): Set<string> {
 }
 
 function freeId(taken: Set<string>, label: string): string {
-  const words = label.toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s_-]/g, "").trim().split(/[\s-]+/).filter(Boolean);
+  const words = label.split("|")[0].toLowerCase().normalize("NFKD").replace(/[^a-z0-9\s_-]/g, "").trim().split(/[\s-]+/).filter(Boolean);
   let base = words.join("_") || "node";
   // Words that start a line mean something else, and an id cannot start with a digit.
   if (/^\d/.test(base) || /^(group|entity|title|diagram|direction)$/.test(base)) base = `n_${base}`;
@@ -168,16 +168,17 @@ export function nameNode(source: string, id: string, label: string): { source: s
   scan(lines.join("\n")).forEach((l, i) => {
     const own = l.kind === "edge" ? l.ids.includes(id) : "id" in l && l.id === id;
     if (!own) return;
-    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label, l.step) : write({ ...(l as Declared), id: next });
+    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label, l.step, l.color) : write({ ...(l as Declared), id: next });
     lines[i] = indentOf(lines[i]) + text + commentOf(lines[i]);
   });
   return { source: lines.join("\n"), id: next };
 }
 
-export function writeEdge(chain: string[], arrows: string[], label?: string, step?: string): string {
+export function writeEdge(chain: string[], arrows: string[], label?: string, step?: string, color?: string): string {
   const text = (step ? `${step}. ` : "") + chain.map((id, i) => (i ? `${arrows[i - 1]} ${id}` : id)).join(" ");
-  if (!label) return text;
-  return `${text} : ${/#/.test(label) ? `"${label}"` : label}`;
+  const end = color ? ` [color: ${color}]` : "";
+  if (!label) return text + end;
+  return `${text} : ${/#/.test(label) ? `"${label}"` : label}${end}`;
 }
 
 /** Drop connections from a chain; what remains stays in as few chains as possible. */
@@ -186,7 +187,7 @@ function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolea
   let start = 0;
   for (let i = 0; i <= l.arrows.length; i++) {
     if (i < l.arrows.length && !gone(i)) continue;
-    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label, stepAfter(l.step, start)));
+    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label, stepAfter(l.step, start), l.color));
     start = i + 1;
   }
   return out;
@@ -263,8 +264,12 @@ export interface EdgeLook {
   label?: string;
   arrow?: "->" | "-->" | "<->";
   reverse?: boolean;
+  /** Let it start, or end, at another node or group. */
+  from?: string;
+  to?: string;
   /** null removes it. */
   step?: string | null;
+  color?: string | null;
   /** Lead it through this node. */
   via?: string;
 }
@@ -280,15 +285,18 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const at = index - seen;
     seen += l.arrows.length;
     if (at >= l.arrows.length) continue;
-    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label, l.step)] : [];
-    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1))] : [];
+    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label, l.step, l.color)] : [];
+    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1), l.color)] : [];
     const pair = l.ids.slice(at, at + 2);
     if (look?.reverse) pair.reverse();
+    if (look?.from) pair[0] = look.from;
+    if (look?.to) pair[1] = look.to;
     const arrow = look?.arrow ?? l.arrows[at];
+    const color = look?.color === undefined ? l.color : (look.color ?? undefined);
     // The label stays on the first half.
-    const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow])] : [];
+    const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow], undefined, undefined, color)] : [];
     if (look?.via) pair[1] = look.via;
-    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined)), ...rest] : [];
+    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined), color), ...rest] : [];
     const text = [...before, ...own, ...after];
     const next = lines.toSpliced(i, 1, ...text.map((t, k) => indentOf(lines[i]) + t + (k === 0 ? commentOf(lines[i]) : ""))).join("\n");
     return keepNodes(source, next);
