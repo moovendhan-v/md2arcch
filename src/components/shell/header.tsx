@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plus, Search, Sparkles, Sun } from "lucide-react";
+import { Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plug, Plus, Search, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,6 +17,9 @@ interface Props {
   onAnalyze(): void;
   onOpen(): void;
   onCommit(): void;
+  onAgents(): void;
+  /** Proposals that wait for the user; null while agents are off. */
+  waiting: number | null;
   onTheme(): void;
   onExport(format: ExportFormat): void;
 }
@@ -30,7 +33,7 @@ export const EXPORTS: [ExportFormat, string][] = [
   ["source", "Download source (.arch)"],
 ];
 
-export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, onTheme, onExport }: Props) {
+export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onExport }: Props) {
   const doc = useDocuments(selectActive);
   const { rename } = useDocuments.getState();
   const { resolvedTheme } = useTheme();
@@ -65,6 +68,11 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
           <Search /> Search <kbd className="rounded border bg-muted px-1 text-[10px]">Ctrl K</kbd>
         </Button>
         <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onAnalyze}><Sparkles /> From repo</Button>
+        <Button variant="outline" size="sm" className="relative max-lg:hidden" onClick={onAgents}>
+          <Plug /> Agents
+          {waiting === 0 && <span aria-label="on" className="size-1.5 rounded-full bg-emerald-500" />}
+          {!!waiting && <span aria-label={`${waiting} waiting`} className="min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground">{waiting}</span>}
+        </Button>
         <Button size="sm" aria-label="New diagram" onClick={onNew}><Plus /> <span className="max-sm:hidden">New</span></Button>
         {user && (
           <>
@@ -98,6 +106,7 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onSearch}><Search /> Search commands</DropdownMenuItem>
+            <DropdownMenuItem className="max-sm:hidden" onSelect={onAgents}><Plug /> Agents{waiting ? ` (${waiting} waiting)` : ""}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onAnalyze}><Sparkles /> From repository</DropdownMenuItem>
             {user && <DropdownMenuItem onSelect={onOpen}><FolderGit2 /> Open from GitHub</DropdownMenuItem>}
             {user && <DropdownMenuItem onSelect={onCommit}><GitCommitHorizontal /> Commit</DropdownMenuItem>}

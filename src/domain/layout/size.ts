@@ -1,4 +1,5 @@
 import type { DiagramNode } from "@/domain/dsl/types";
+import { isCustom } from "@/domain/icons/custom";
 import { CLOUD } from "@/domain/icons/registry";
 
 /** Side of the square an icon sits in, and the gap to the label. */
@@ -12,7 +13,7 @@ export const ROW = 24;
 export const HEADER = 44;
 
 /** Cloud services are drawn the way the vendors do: a large icon above the name. */
-export const isCard = (n: Pick<DiagramNode, "icon" | "shape" | "fields">) => !!n.icon && !!CLOUD[n.icon] && n.shape === "box" && !n.fields;
+export const isCard = (n: Pick<DiagramNode, "icon" | "shape" | "fields">) => !!n.icon && (!!CLOUD[n.icon] || isCustom(n.icon)) && n.shape === "box" && !n.fields;
 export const CARD_ICON = 44;
 
 export const groupHeader = (g: { label: string; icon?: string }) => textWidth(g.label, 13) + (g.icon ? 26 : 0) + 22;

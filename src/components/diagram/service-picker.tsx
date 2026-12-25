@@ -5,7 +5,10 @@ import { useMemo, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { PROVIDERS, search, servicesFor, type Provider, type Service } from "@/data/services";
 import type { DiagramKind } from "@/domain/dsl/types";
+import { isCustom } from "@/domain/icons/custom";
 import { BRANDS, CLOUD } from "@/domain/icons/registry";
+import { useMine } from "@/stores/icons";
+import { MyIcons } from "./my-icons";
 import { NodeIcon } from "./node-icon";
 
 /** Marks a drag that carries a service. */
@@ -26,7 +29,7 @@ export function ServiceIcon({ service: s, size = 24 }: { service: Pick<Service, 
       </svg>
     );
   }
-  const inner = CLOUD[s.icon] ? size : size * 0.84;
+  const inner = CLOUD[s.icon] || isCustom(s.icon) ? size : size * 0.84;
   return (
     <svg width={size} height={size} aria-hidden className={BRANDS[s.icon] || CLOUD[s.icon] ? "" : "text-primary"}>
       <NodeIcon name={s.icon} x={(size - inner) / 2} y={(size - inner) / 2} size={inner} color="currentColor" />
@@ -52,7 +55,8 @@ export function ServicePalette({ kind, hint, provider, onProvider, onPick, dragg
   only?: "icons";
 }) {
   const [query, setQuery] = useState("");
-  const all = useMemo(() => servicesFor(kind).filter((s) => only !== "icons" || (s.icon && !s.boundary && s.category !== "Basics")), [kind, only]);
+  const mine = useMine();
+  const all = useMemo(() => [...mine, ...servicesFor(kind)].filter((s) => only !== "icons" || (s.icon && !s.boundary && s.category !== "Basics")), [kind, only, mine]);
   const basics = all.filter((s) => s.category === "Basics");
   const shown = query.trim() ? search(all, query).slice(0, 60) : all.filter((s) => s.provider === provider && s.category !== "Basics");
   const sections: [string, Service[]][] = query.trim() ? [["Results", shown]] : [...(basics.length ? [["Basics", basics] as [string, Service[]]] : []), ...group(shown)];
@@ -75,7 +79,8 @@ export function ServicePalette({ kind, hint, provider, onProvider, onPick, dragg
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
-        {sections.map(([name, list]) => (
+        {provider === "mine" && !query.trim() && kind !== "erd" && <MyIcons onPick={onPick} draggable={draggable} />}
+        {sections.filter(([name]) => name !== "My icons").map(([name, list]) => (
           <section key={name} aria-label={name} className="mb-2">
             <h3 className="px-1 py-1 text-xs font-medium text-muted-foreground">{name}</h3>
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(68px,1fr))] gap-0.5">
@@ -100,7 +105,7 @@ export function ServicePalette({ kind, hint, provider, onProvider, onPick, dragg
             </ul>
           </section>
         ))}
-        {!shown.length && !basics.length && <p className="p-3 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>}
+        {!shown.length && !basics.length && !!query.trim() && <p className="p-3 text-center text-sm text-muted-foreground">Nothing matches “{query}”.</p>}
       </div>
       <p className="border-t px-3 py-2 text-xs text-muted-foreground">{hint}</p>
     </div>
@@ -124,7 +129,8 @@ export function QuickPicker({ kind, label, first, onPick, onClose, custom = true
   const [query, setQuery] = useState("");
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
-  const all = useMemo(() => pool ?? servicesFor(kind), [kind, pool]);
+  const mine = useMine();
+  const all = useMemo(() => pool ?? [...(kind === "erd" ? [] : mine), ...servicesFor(kind)], [kind, pool, mine]);
   const typed = query.trim();
   const options: Service[] = typed ? search(all, typed).slice(0, 30) : first;
   if (typed && custom) options.push({ key: "custom", name: typed, provider: "general", category: "Basics", words: "" });

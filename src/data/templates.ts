@@ -1,4 +1,4 @@
-export const TEMPLATE_GROUPS = ["AWS", "Azure", "Google Cloud", "Kubernetes", "General"] as const;
+export const TEMPLATE_GROUPS = ["AWS", "Azure", "Google Cloud", "Kubernetes", "Workflows", "General"] as const;
 
 export interface Template {
   id: string;
@@ -252,6 +252,161 @@ index -> vectors
 `,
   },
   {
+    id: "aws-static-site",
+    name: "Static site with CI/CD",
+    group: "AWS",
+    about: "A site on S3 and CloudFront, built and published on every push",
+    source: `diagram architecture
+title Static site with CI/CD
+direction right
+
+dev "Developer" [icon: user]
+repo "GitHub" [icon: github]
+visitors "Visitors" [icon: users]
+
+group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
+  group delivery "Delivery" [icon: workflow, color: #6366f1] {
+    pipeline "CodePipeline" [icon: aws-codepipeline]
+    build "CodeBuild" [icon: aws-codebuild]
+  }
+  group hosting "Hosting" [icon: web, color: #22c55e] {
+    dns "Route 53" [icon: aws-route53]
+    waf "WAF" [icon: aws-waf]
+    cdn "CloudFront" [icon: aws-cloudfront]
+    cert "Certificate" [icon: aws-certificate]
+    site "Site bucket" [icon: aws-s3]
+  }
+}
+
+dev -> repo : push
+repo -> pipeline
+pipeline -> build
+build -> site : publish
+build --> cdn : invalidate
+visitors -> dns
+dns -> waf
+waf -> cdn
+cert --> cdn : TLS
+cdn -> site
+`,
+  },
+  {
+    id: "aws-multi-region",
+    name: "Multi-region failover",
+    group: "AWS",
+    about: "Two regions with a replicated database and DNS failover",
+    source: `diagram architecture
+title Multi-region failover
+direction right
+
+users "Users" [icon: users]
+dns "Route 53" [icon: aws-route53]
+
+group primary "Primary: us-east-1" [icon: cloud, color: #22c55e] {
+  alb1 "Load Balancer" [icon: aws-elb]
+  app1 "App" [icon: aws-ecs]
+  db1 "Aurora writer" [icon: aws-aurora]
+  files1 "Files" [icon: aws-s3]
+}
+
+group standby "Standby: eu-west-1" [icon: cloud, color: #f59e0b] {
+  alb2 "Load Balancer" [icon: aws-elb]
+  app2 "App" [icon: aws-ecs]
+  db2 "Aurora replica" [icon: aws-aurora]
+  files2 "Files" [icon: aws-s3]
+}
+
+users -> dns
+dns -> alb1 : healthy
+dns --> alb2 : failover
+alb1 -> app1
+app1 -> db1
+app1 -> files1
+alb2 -> app2
+app2 -> db2
+app2 -> files2
+db1 --> db2 : replicate
+files1 --> files2 : replicate
+`,
+  },
+  {
+    id: "aws-order-pipeline",
+    name: "Order processing pipeline",
+    group: "AWS",
+    about: "Step Functions run payment, stock and shipping, with alerts on failure",
+    source: `diagram architecture
+title Order processing pipeline
+direction right
+
+shop "Shop" [icon: web]
+stripe "Stripe" [icon: stripe]
+
+group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
+  api "API Gateway" [icon: aws-api-gateway]
+  flow "Order workflow" [icon: aws-step-functions]
+  group steps "Steps" [icon: function, color: #ec4899] {
+    pay "Take payment" [icon: aws-lambda]
+    stock "Reserve stock" [icon: aws-lambda]
+    ship "Book shipping" [icon: aws-lambda]
+  }
+  orders "Orders" [icon: aws-dynamodb]
+  failed "Failed orders" [icon: aws-sqs]
+  alerts "Alerts" [icon: aws-sns]
+}
+
+shop -> api : POST /orders
+api -> flow : start
+flow -> pay
+flow -> stock
+flow -> ship
+pay -> stripe
+stock -> orders
+ship -> orders
+flow --> failed : on failure
+failed --> alerts
+`,
+  },
+  {
+    id: "aws-observability",
+    name: "Monitoring and alerting",
+    group: "AWS",
+    about: "Logs, metrics and an audit trail, with alerts to the team on call",
+    source: `diagram architecture
+title Monitoring and alerting
+direction right
+
+group workloads "Workloads" [icon: services, color: #0ea5e9] {
+  ecs "Services" [icon: aws-ecs]
+  fn "Functions" [icon: aws-lambda]
+  db "RDS" [icon: aws-rds]
+}
+
+group observe "Observability" [icon: cloud, color: #f59e0b] {
+  metrics "CloudWatch" [icon: aws-cloudwatch]
+  trail "CloudTrail" [icon: aws-cloudtrail]
+  archive "Log archive" [icon: aws-s3]
+  search "OpenSearch" [icon: aws-opensearch]
+  rules "EventBridge" [icon: aws-eventbridge]
+  topic "Alarms" [icon: aws-sns]
+}
+
+oncall "On call" [icon: mobile]
+analyst "Security team" [icon: shield]
+
+ecs --> metrics : logs
+fn --> metrics : logs
+db --> metrics : metrics
+workloads --> trail : API calls
+metrics --> search : stream
+trail --> archive
+trail --> rules
+metrics --> topic : alarm
+rules --> topic
+topic --> oncall
+analyst -> search
+`,
+  },
+  {
     id: "azure-web-app",
     name: "Web app",
     group: "Azure",
@@ -351,6 +506,83 @@ alerts -> ops
 `,
   },
   {
+    id: "azure-openai-rag",
+    name: "AI assistant with your documents",
+    group: "Azure",
+    about: "Azure OpenAI answers from documents that are indexed as they arrive",
+    source: `diagram architecture
+title AI assistant with your documents
+direction right
+
+users "Staff" [icon: users]
+
+group azure "Azure" [icon: cloud, color: #0078d4] {
+  web "Chat app" [icon: azure-static-web-apps]
+  apim "API Management" [icon: azure-api-management]
+  chat "Chat API" [icon: azure-container-apps]
+  llm "Azure OpenAI" [icon: azure-openai]
+  vectors "Vectors" [icon: azure-cosmos-db]
+  group ingest "Ingestion" [icon: workflow, color: #8b5cf6] {
+    docs "Documents" [icon: azure-storage]
+    events "Event Grid" [icon: azure-event-grid]
+    index "Index documents" [icon: azure-functions]
+  }
+  vault "Key Vault" [icon: azure-key-vault]
+}
+
+users -> web
+web -> apim
+apim -> chat
+chat -> vectors : search
+chat -> llm : prompt
+chat -> vault : secrets
+docs --> events : new file
+events --> index
+index -> llm : embed
+index -> vectors
+`,
+  },
+  {
+    id: "azure-hub-spoke",
+    name: "Hub and spoke network",
+    group: "Azure",
+    about: "A shared firewall in the hub, with separate production and test networks",
+    source: `diagram architecture
+title Hub and spoke network
+direction right
+
+internet "Internet" [icon: web]
+office "Office" [icon: network]
+
+group hub "Hub network" [icon: azure-vnet, color: #0078d4] {
+  firewall "Firewall" [icon: azure-firewall]
+  dns "Private DNS" [icon: azure-dns]
+  logs "Log Analytics" [icon: azure-log-analytics]
+}
+
+group prod "Production" [icon: azure-vnet, color: #22c55e] {
+  gateway "Application Gateway" [icon: azure-application-gateway]
+  aks "AKS" [icon: azure-aks]
+  sql "SQL Database" [icon: azure-sql-database]
+}
+
+group test "Test" [icon: azure-vnet, color: #f59e0b] {
+  vm "Test VMs" [icon: azure-vm]
+  testdb "Test database" [icon: azure-postgresql]
+}
+
+internet -> firewall
+office -> firewall : VPN
+firewall -> gateway
+gateway -> aks
+aks -> sql
+firewall -> vm
+vm -> testdb
+firewall -> dns
+firewall --> logs
+`,
+  },
+  {
     id: "gcp-cloud-run",
     name: "Cloud Run web app",
     group: "Google Cloud",
@@ -408,6 +640,78 @@ flow -> warehouse
 warehouse -> model : train
 model -> api
 api -> apps
+`,
+  },
+  {
+    id: "gcp-gke",
+    name: "Microservices on GKE",
+    group: "Google Cloud",
+    about: "Services in a cluster with Cloud SQL, storage and deliveries from CI",
+    source: `diagram architecture
+title Microservices on GKE
+direction right
+
+users "Users" [icon: users]
+repo "GitHub Actions" [icon: githubactions]
+
+group gcp "Google Cloud" [icon: gcp, color: #4285f4] {
+  lb "Load Balancing" [icon: gcp-networking]
+  registry "Artifact Registry" [icon: gcp-containers]
+  group cluster "GKE cluster" [icon: gcp-gke, color: #22c55e] {
+    web "Web" [icon: k8s-deployment]
+    catalog "Catalog" [icon: k8s-deployment]
+    orders "Orders" [icon: k8s-deployment]
+  }
+  sql "Cloud SQL" [icon: gcp-cloud-sql]
+  media "Media" [icon: gcp-cloud-storage]
+  ops "Observability" [icon: gcp-observability]
+}
+
+users -> lb
+lb -> web
+web -> catalog
+web -> orders
+catalog -> media
+catalog -> sql
+orders -> sql
+repo -> registry : push image
+registry --> cluster : deploy
+cluster --> ops : logs, metrics
+`,
+  },
+  {
+    id: "gcp-ml",
+    name: "Machine learning pipeline",
+    group: "Google Cloud",
+    about: "Train on BigQuery with Vertex AI and serve predictions from Cloud Run",
+    source: `diagram architecture
+title Machine learning pipeline
+direction right
+
+sources "App data" [icon: database]
+client "Client app" [icon: mobile]
+
+group gcp "Google Cloud" [icon: gcp, color: #4285f4] {
+  group training "Training" [icon: ai, color: #8b5cf6] {
+    raw "Raw data" [icon: gcp-cloud-storage]
+    warehouse "BigQuery" [icon: gcp-bigquery]
+    train "Vertex AI training" [icon: gcp-vertex-ai]
+    models "Models" [icon: gcp-cloud-storage]
+  }
+  group serving "Serving" [icon: web, color: #22c55e] {
+    api "Prediction API" [icon: gcp-cloud-run]
+    endpoint "Vertex AI endpoint" [icon: gcp-vertex-ai]
+  }
+}
+
+sources --> raw : daily export
+raw -> warehouse
+warehouse -> train : features
+train -> models
+models --> endpoint : deploy
+client -> api
+api -> endpoint
+api --> warehouse : feedback
 `,
   },
   {
@@ -479,6 +783,145 @@ metrics --> app
 `,
   },
   {
+    id: "k8s-observability",
+    name: "Metrics and logs",
+    group: "Kubernetes",
+    about: "Collectors on every node, with storage, dashboards and alerts",
+    source: `diagram architecture
+title Metrics and logs
+direction right
+
+engineer "Engineer" [icon: user]
+pager "On call" [icon: mobile]
+
+group cluster "Cluster" [icon: kubernetes, color: #326ce5] {
+  group apps "apps" [icon: k8s-namespace, color: #22c55e] {
+    api "API" [icon: k8s-deployment]
+    worker "Worker" [icon: k8s-deployment]
+  }
+  group monitoring "monitoring" [icon: k8s-namespace, color: #f59e0b] {
+    agent "Log collector" [icon: k8s-daemonset]
+    prometheus "Prometheus" [icon: k8s-statefulset]
+    loki "Loki" [icon: k8s-statefulset]
+    volume "Volumes" [icon: k8s-pvc]
+    alerts "Alertmanager" [icon: k8s-deployment]
+    grafana "Grafana" [icon: k8s-deployment]
+  }
+}
+
+prometheus -> api : scrape
+prometheus -> worker : scrape
+api --> agent : logs
+worker --> agent : logs
+agent -> loki
+prometheus -> volume
+loki -> volume
+prometheus --> alerts
+alerts --> pager
+engineer -> grafana
+grafana -> prometheus
+grafana -> loki
+`,
+  },
+  {
+    id: "workflow-release",
+    name: "Release workflow",
+    group: "Workflows",
+    about: "Test, approve, deploy and roll back when it is not healthy",
+    source: `diagram flowchart
+title Release workflow
+direction right
+
+push "Push to main" [shape: pill, icon: github]
+test "Run tests" [icon: githubactions]
+passed "Tests passed?" [shape: diamond]
+fix "Push a fix"
+approve "Release approved?" [shape: diamond]
+hold "Hold release" [shape: pill]
+deploy "Deploy to ECS"
+healthy "Healthy?" [shape: diamond]
+live "Live" [shape: pill]
+rollback "Roll back"
+notify "Notify team" [shape: pill]
+
+push -> test -> passed
+passed -> approve : Yes
+passed -> fix : No
+fix -> test : Retry
+approve -> deploy : Yes
+approve -> hold : No
+deploy -> healthy
+healthy -> live : Yes
+healthy -> rollback : No
+rollback -> notify
+`,
+  },
+  {
+    id: "workflow-tickets",
+    name: "Ticket routing",
+    group: "Workflows",
+    about: "Answer common questions at once and send urgent ones to the on-call team",
+    source: `diagram flowchart
+title Ticket routing
+direction right
+
+new "New ticket" [shape: pill, icon: mail]
+known "Known question?" [shape: diamond]
+reply "Send the answer"
+urgent "Is it urgent?" [shape: diamond]
+oncall "Page on call" [icon: mobile]
+team "Assign to a team" [icon: users]
+solved "Solved?" [shape: diamond]
+escalate "Escalate"
+closed "Closed" [shape: pill]
+
+new -> known
+known -> reply : Yes
+known -> urgent : No
+urgent -> oncall : Yes
+urgent -> team : No
+reply -> solved
+oncall -> solved
+team -> solved
+solved -> closed : Yes
+solved -> escalate : No
+escalate -> team
+`,
+  },
+  {
+    id: "workflow-payments",
+    name: "Payment retries",
+    group: "Workflows",
+    about: "Retry failed payments, then ask for a new card before cancelling",
+    source: `diagram flowchart
+title Payment retries
+direction right
+
+due "Payment due" [shape: pill]
+charge "Charge the card" [icon: stripe]
+paid "Paid?" [shape: diamond]
+receipt "Send receipt" [icon: mail]
+tries "Fewer than 3 tries?" [shape: diamond]
+wait "Wait 2 days"
+ask "Ask for a new card" [icon: mail]
+updated "Card updated?" [shape: diamond]
+cancel "Cancel subscription"
+done "Done" [shape: pill]
+
+due -> charge -> paid
+paid -> receipt : Yes
+receipt -> done
+paid -> tries : No
+tries -> wait : Yes
+wait -> charge : Retry
+tries -> ask : No
+ask -> updated
+updated -> charge : Yes
+updated -> cancel : No
+cancel -> done
+`,
+  },
+  {
     id: "architecture",
     name: "Web platform",
     group: "General",
@@ -512,6 +955,43 @@ api <-> cache
 api --> queue : enqueue
 queue --> worker
 worker -> db
+`,
+  },
+  {
+    id: "multi-cloud",
+    name: "Multi-cloud with Cloudflare",
+    group: "General",
+    about: "Cloudflare in front of AWS and Google Cloud, with analytics in BigQuery",
+    source: `diagram architecture
+title Multi-cloud with Cloudflare
+direction right
+
+users "Users" [icon: users]
+edge "Cloudflare" [icon: cloudflare]
+login "Auth0" [icon: auth0]
+
+group aws "AWS" [icon: cloud, color: #f59e0b] {
+  api "API" [icon: aws-fargate]
+  db "Aurora" [icon: aws-aurora]
+  events "Kinesis" [icon: aws-kinesis]
+}
+
+group gcp "Google Cloud" [icon: gcp, color: #4285f4] {
+  web "Web app" [icon: gcp-cloud-run]
+  load "Loader" [icon: gcp-serverless]
+  warehouse "BigQuery" [icon: gcp-bigquery]
+}
+
+users -> edge
+users -> login : sign in
+edge -> web : pages
+edge -> api : /api
+web -> api
+api -> login : verify
+api -> db
+api --> events
+events --> load
+load -> warehouse
 `,
   },
   {

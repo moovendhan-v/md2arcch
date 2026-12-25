@@ -1,6 +1,17 @@
+import { ICON_ID, iconPath, MAX_ICON } from "@/domain/icons/custom";
 import { github } from "@/server/github";
 import { BadRequest, signedIn, valid } from "@/server/http";
 import { commitDiagram } from "@/server/sync";
+
+/** Custom icons, each kept as a file of its own next to the diagrams. */
+function icons(v: unknown) {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > 50) throw new BadRequest("Invalid icons");
+  return v.map((i: { name?: unknown; svg?: unknown } | null) => {
+    if (typeof i?.name !== "string" || !ICON_ID.test(i.name) || typeof i.svg !== "string" || !i.svg.startsWith("<svg") || i.svg.length > MAX_ICON) throw new BadRequest("Invalid icon");
+    return { path: iconPath(i.name), content: i.svg };
+  });
+}
 
 export async function POST(req: Request) {
   return signedIn(async (s) => {
@@ -17,6 +28,7 @@ export async function POST(req: Request) {
       path,
       content: valid.text(b.content, "content", 500_000),
       svg: b.svg ? valid.text(b.svg, "picture", 3_000_000) : undefined,
+      extra: icons(b.icons),
       message: valid.text(b.message, "commit message", 250),
       sha: b.sha ? valid.text(b.sha, "sha", 64) : undefined,
     });

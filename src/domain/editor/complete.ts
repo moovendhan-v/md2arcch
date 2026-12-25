@@ -32,7 +32,7 @@ export function complete(source: string, caret: number, force = false): Completi
   let needsWord = false;
 
   if (head.lastIndexOf("[") > head.lastIndexOf("]")) {
-    const key = /(\w+)\s*:\s*$/.exec(head)?.[1];
+    const key = /(\w+)\s*:\s*(custom:)?$/.exec(head)?.[1];
     if (key === "icon") options = items("icon", ICON_NAMES);
     else if (key === "shape") options = items("shape", SHAPES);
     else if (!key) options = items("attribute", ["icon", "shape", "color"], ": ");

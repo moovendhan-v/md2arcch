@@ -12,6 +12,8 @@ export interface CommitInput {
   content: string;
   /** Rendered picture, committed next to the diagram. */
   svg?: string;
+  /** Other files the diagram needs. */
+  extra?: { path: string; content: string }[];
   message: string;
   /** Blob sha the file is expected to have; absent for a new file. */
   sha?: string;
@@ -43,7 +45,7 @@ export async function commitDiagram(gh: ReturnType<typeof github>, input: Commit
   if (current !== (input.sha ?? null) && current !== sha)
     throw new GitHubError(409, current ? `${path} on ${head ? branch : base} differs from the version you started from` : `${path} no longer exists on ${head ? branch : base}`);
 
-  const files = [{ path, content }, ...(svg ? [{ path: svgPath(path), content: svg }] : [])];
+  const files = [{ path, content }, ...(svg ? [{ path: svgPath(path), content: svg }] : []), ...(input.extra ?? [])];
   const parentTree = await gh.tipTree(repo, from);
   const tree = await gh.createTree(repo, parentTree, files);
   // No empty commits when nothing changed.

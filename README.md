@@ -34,9 +34,12 @@ URL to `<worker URL>/api/auth/github/callback`.
 ## Using the app
 
 - **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
-- **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes.
+- **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes,
+  and workflows such as release approval, ticket routing and payment retries.
 - **Services:** search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
   inside, onto a node to connect it, or onto a connection to insert it.
+- **My icons:** add SVG, PNG or WebP files and use them like any service. They are written `icon: custom:name`,
+  stay in your browser, and go to `.md2arch/icons/` when you commit a diagram that uses them.
 - **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
   or select several nodes with Shift and draw one around them.
 - **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
@@ -48,6 +51,34 @@ URL to `<worker URL>/api/auth/github/callback`.
 - **Ctrl / ⌘ K:** search actions, nodes and diagrams.
 - **New:** templates with previews, a blank page, or a diagram read from a repository.
 - **Phones:** diagrams are drawn top to bottom without changing the source.
+
+## Agents: MCP and UTCP
+
+Codex, Claude Code, Cursor and other agents can read and edit your diagrams through the
+[`md2arch-mcp`](packages/mcp/README.md) npm package. It runs on your computer and talks to the open md2arch tab
+directly; the website itself has no agent endpoints and never sees the diagrams.
+
+```bash
+codex mcp add md2arch -- npx -y md2arch-mcp
+```
+
+```bash
+claude mcp add md2arch -- npx -y md2arch-mcp
+```
+
+Then open **Agents** in md2arch and turn it on. You choose what agents may do:
+
+- **Read only:** they can look, and nothing else.
+- **Propose edits** (the default): each change is drawn on the canvas for you to accept or reject.
+- **Edit drafts:** changes appear at once. Each one is a single undo step.
+
+Agents can never commit to GitHub. They can ask, which opens the commit form for you. For UTCP, run
+`npx -y md2arch-mcp serve`; the manual is at `http://127.0.0.1:4127/utcp`.
+
+The browser and the agent must be on the same computer, so agents that run in the cloud cannot connect.
+
+To publish a version, raise the number in `packages/mcp/package.json`, then in `packages/mcp` run `npm publish`.
+It is bundled into one file, with nothing else to install.
 
 ## Editor
 
