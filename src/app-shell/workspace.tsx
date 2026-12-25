@@ -32,6 +32,7 @@ import { CommitDialog } from "@/features/github/commit-dialog";
 import { DiffView } from "@/features/github/diff-view";
 import { OpenDialog } from "@/features/github/open-dialog";
 import { SyncBar } from "@/features/github/sync-bar";
+import { readNewLink, withoutFileLink } from "@/features/github/file-link";
 import { useFileLink } from "@/features/github/use-file-link";
 import { useRepoIcons } from "@/features/github/use-repo-icons";
 import { useSync } from "@/features/github/use-sync";
@@ -106,11 +107,13 @@ function Studio() {
   const content = useRef<SVGGElement>(null);
   const editor = useRef<EditorHandle>(null);
   // A new visitor chooses what to start from, unless a link did.
+  const [meantFor] = useState(() => readNewLink(location.search) ?? undefined);
   const [welcome, setWelcome] = useState(!welcomed && !linked);
   const [message, setMessage] = useState<string>();
-  const [dialog, setDialog] = useState<DialogName | null>(welcomed || linked ? null : "new");
+  const [dialog, setDialog] = useState<DialogName | null>((welcomed && !meantFor) || linked ? null : "new");
   useEffect(() => setUi({ welcomed: true }), [setUi]);
-  const [target, setTarget] = useState<Target>({ page: false });
+  useEffect(() => { if (meantFor) history.replaceState(null, "", withoutFileLink(location.href)); }, [meantFor]);
+  const [target, setTarget] = useState<Target>({ page: false, repo: meantFor });
   const create = (next: Partial<Target> = {}) => {
     setDrawer(false);
     setTarget({ page: false, repo: repoOf(space), ...next });

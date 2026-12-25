@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pageOf, readFileLink, withoutFileLink } from "@/features/github/file-link";
+import { pageOf, placesFor, readFileLink, readNewLink, withoutFileLink } from "@/features/github/file-link";
 
 describe("links to a file", () => {
   it("reads the file, and leaves out what isn't one", () => {
@@ -9,6 +9,14 @@ describe("links to a file", () => {
   });
   it("takes only the link out of the address", () => {
     expect(withoutFileLink("https://x.dev/?repo=a/b&file=c.md&picture=d&branch=e&z=1#k")).toBe("/?z=1#k");
+  });
+  it("starts something new for a repository", () => {
+    expect(readNewLink("?repo=ada/shop")).toBe("ada/shop");
+    for (const other of ["", "?repo=ada", "?repo=ada/shop&file=a.md"]) expect(readNewLink(other), other).toBeNull();
+  });
+  it("leads to the other apps of the same suite", () => {
+    expect(placesFor({ protocol: "https:", host: "arch.x.dev" }, "ada/shop", "docs/a b.x.svg").deck).toBe("https://slides.x.dev/app?repo=ada%2Fshop&diagram=docs%2Fa+b.x.svg");
+    expect(placesFor({ protocol: "https:", host: "md2arch.cybertechmind.com" }, "ada/shop", "a.x.svg").document).toBe("https://md2docs.cybertechmind.com/app?repo=ada%2Fshop&diagram=a.x.svg");
   });
   it("finds the page of a picture", () => {
     const pages = [{ name: "Overview" }, { name: "Check out" }, { name: "Check out" }];
