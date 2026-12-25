@@ -3,6 +3,7 @@ export interface Palette {
   grid: string;
   node: string;
   border: string;
+  shadow: string;
   text: string;
   muted: string;
   edge: string;
@@ -11,6 +12,24 @@ export interface Palette {
 }
 
 export const PALETTES: Record<"light" | "dark", Palette> = {
-  light: { background: "#ffffff", grid: "#e4e4e7", node: "#ffffff", border: "#d4d4d8", text: "#18181b", muted: "#71717a", edge: "#71717a", group: "#f4f4f5", accent: "#6366f1" },
-  dark: { background: "#09090b", grid: "#27272a", node: "#18181b", border: "#3f3f46", text: "#fafafa", muted: "#a1a1aa", edge: "#a1a1aa", group: "#111114", accent: "#818cf8" },
+  light: { background: "#fafafb", grid: "#dddde3", node: "#ffffff", border: "#d9d9e0", shadow: "#18181b", text: "#18181b", muted: "#64646e", edge: "#8b8b96", group: "#f0f0f4", accent: "#4f46e5" },
+  dark: { background: "#0c0c10", grid: "#26262d", node: "#1a1a20", border: "#3a3a44", shadow: "#000000", text: "#fafafa", muted: "#a5a5b0", edge: "#83838f", group: "#15151a", accent: "#818cf8" },
 };
+
+/** Colours offered for nodes and groups. */
+export const SWATCHES: [name: string, color: string][] = [
+  ["Indigo", "#6366f1"], ["Blue", "#0ea5e9"], ["Green", "#10b981"], ["Yellow", "#eab308"],
+  ["Orange", "#f97316"], ["Red", "#ef4444"], ["Pink", "#ec4899"], ["Purple", "#a855f7"],
+];
+
+function luminance(hex: string): number {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => (v / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** A brand colour, unless it would vanish against a node: black logos in the dark, white ones in the light. */
+export function readable(color: string, p: Palette): string {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return p.accent;
+  return Math.abs(luminance(color) - luminance(p.node)) < 0.12 ? p.text : color;
+}

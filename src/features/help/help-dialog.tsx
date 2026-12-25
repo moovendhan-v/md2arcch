@@ -16,7 +16,12 @@ const KEYS: [keys: string, does: string][] = [
   ["Ctrl Space", "Suggestions in the editor"],
   ["Scroll or pinch", "Zoom the diagram"],
   ["Drag", "Move the diagram"],
-  ["Click a node", "See and change it"],
+  ["Click", "Select a node, group or line and change it"],
+  ["Double-click", "Rename"],
+  ["Drag the +", "Connect to another node, or add a new one"],
+  ["Arrow keys", "Move between nodes"],
+  ["Enter, Delete", "Rename or remove what is selected"],
+  ["Ctrl / ⌘ Z", "Undo, in the code and on the canvas"],
 ];
 
 export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {

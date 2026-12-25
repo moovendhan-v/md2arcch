@@ -1,8 +1,8 @@
 import { KINDS, SHAPES, type Diagram, type DiagramKind, type DiagramNode, type Direction, type ParseResult, type Problem, type Shape } from "./types";
 
 const ID = String.raw`[A-Za-z_][\w.-]*?`;
-const ARROWS = ["<->", "-->", "->"] as const;
-const ARROW_SPLIT = /\s*(<->|-->|->)\s*/;
+export const ARROWS = ["<->", "-->", "->"] as const;
+export const ARROW_SPLIT = /\s*(<->|-->|->)\s*/;
 
 /** Cut a `#` comment, ignoring `#` inside quotes or a colour value such as `#0ea5e9`. */
 export function stripComment(line: string): string {

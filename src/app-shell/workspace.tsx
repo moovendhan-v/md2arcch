@@ -1,18 +1,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, Network, Plus, Sparkles, SunMoon } from "lucide-react";
+import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, Network, Plus, Sparkles, SunMoon, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Canvas } from "@/components/diagram/canvas";
-import { Inspector } from "@/components/diagram/inspector";
+import { AddMenu } from "@/components/diagram/add-menu";
+import type { CanvasActions } from "@/components/diagram/selection-bar";
+import type { Selection } from "@/components/diagram/selection";
 import { EXPORTS, Header, type ExportFormat } from "@/components/shell/header";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Split } from "@/components/shell/split";
 import { Button } from "@/components/ui/button";
 import type { Direction } from "@/domain/dsl/types";
-import { editNode, setDirection } from "@/domain/editor/node-edit";
+import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveNode, nameNode, removeNode, setDirection, ungroup } from "@/domain/editor/node-edit";
 import { PALETTES } from "@/domain/render/palette";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
 import { CommandMenu, type Command } from "@/features/command/command-menu";
@@ -29,6 +31,7 @@ import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
 import { api } from "@/services/api";
 import { selectActive, useDocuments } from "@/stores/documents";
+import { breakStep, joinStep, redo, undo, useHistory } from "@/stores/history";
 import { useUi } from "@/stores/ui";
 
 export function Workspace() {
@@ -65,7 +68,7 @@ function Studio() {
   const doc = useDocuments(selectActive);
   const docs = useDocuments((s) => s.docs);
   const { setSource, select } = useDocuments.getState();
-  const { view, setView, sidebar, setSidebar } = useUi();
+  const { view, setView, sidebar, setSidebar, tipsSeen, hideTips } = useUi();
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
   const phone = useMedia("(max-width: 767px)");
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
@@ -80,31 +83,63 @@ function Studio() {
   const toggle = (name: DialogName) => (open: boolean) => setDialog(open ? name : null);
   const [drawer, setDrawer] = useState(false);
 
-  // The selected node belongs to one document.
-  const [selection, setSelection] = useState<{ doc: string; node: string } | null>(null);
-  const node = selection?.doc === doc.id ? scene?.nodes.find((n) => n.id === selection.node) : undefined;
-  const pick = (id: string | null) => setSelection(id ? { doc: doc.id, node: id } : null);
+  // What is selected and what is being named belong to one document.
+  const [picked, setPicked] = useState<{ doc: string; selection: Selection; naming?: string; fresh?: boolean } | null>(null);
+  const mine = picked?.doc === doc.id ? picked : null;
+  const selection = mine?.selection ?? null;
+  const choose = (next: Selection | null) => setPicked(next && { doc: doc.id, selection: next });
+  const selectedNode = selection?.kind === "node" ? scene?.nodes.find((n) => n.id === selection.id) : undefined;
+  const marked = selection && selection.kind !== "edge" ? (selection.kind === "node" ? selectedNode : scene?.groups.find((g) => g.id === selection.id))?.line : undefined;
 
-  // The first layout of a document arrives after it is selected; refit when it does.
-  const [shown, setShown] = useState({ scene, id: "" });
-  if (scene !== shown.scene) setShown({ scene, id: doc.id });
+  // The first layout of a document arrives after it is selected.
+  const [shown, setShown] = useState({ scene, id: "", kind: diagram.kind });
+  if (scene !== shown.scene) setShown({ scene, id: doc.id, kind: diagram.kind });
 
-  /** Change the source from outside the editor, with a way back. */
-  const change = (next: string, what: string) => {
-    const before = doc.source;
-    if (next === before) return;
+  const steps = useHistory((s) => s.steps[doc.id]);
+
+  /** Change the source from the canvas, as an undo step of its own. */
+  const change = (next: string) => {
+    hideTips();
+    breakStep();
     setSource(next);
-    toast(what, {
-      action: {
-        label: "Undo",
-        onClick: () => {
-          // Only while nothing else has been changed since.
-          const now = useDocuments.getState();
-          if (selectActive(now).id === doc.id && selectActive(now).source === next) now.setSource(before);
-          else toast.error("The diagram has changed since, so it was left as it is");
-        },
-      },
-    });
+  };
+  /** Select something just added and ask for its name. */
+  const added = (kind: "node" | "group", r: { source: string; id: string }) => {
+    change(r.source);
+    setPicked({ doc: doc.id, selection: { kind, id: r.id }, naming: r.id, fresh: true });
+  };
+
+  const actions: CanvasActions = {
+    add: (look, from) => added("node", addNode(doc.source, diagram.kind, look, { from, group: !from && selection?.kind === "group" ? selection.id : undefined })),
+    addGroup: (around) => added("group", addGroup(doc.source, around)),
+    connect: (from, to) => {
+      change(connect(doc.source, from, to));
+      choose({ kind: "edge", index: diagram.edges.length });
+    },
+    rename: (id, label) => {
+      if (!mine) return;
+      const kind = mine.selection.kind === "group" ? "group" : "node";
+      if (mine.fresh) {
+        const named = nameNode(doc.source, id, label);
+        // Naming completes the adding, so one undo takes back both.
+        joinStep();
+        setSource(named.source);
+        return choose({ kind, id: named.id });
+      }
+      change(kind === "group" ? editGroup(doc.source, id, { label }) : editNode(doc.source, id, { label }));
+    },
+    style: (s, look) => s.kind !== "edge" && change(s.kind === "group" ? editGroup(doc.source, s.id, look) : editNode(doc.source, s.id, look)),
+    moveTo: (id, group) => change(moveNode(doc.source, id, group)),
+    edge: (index, look) => change(editEdge(doc.source, index, look)),
+    remove: (s) => {
+      change(s.kind === "edge" ? editEdge(doc.source, s.index, null) : s.kind === "group" ? ungroup(doc.source, s.id) : removeNode(doc.source, s.id));
+      choose(null);
+    },
+    pickIcon: () => setDialog("icon"),
+    showCode: (s) => {
+      const line = s.kind !== "edge" && (scene?.nodes.find((n) => n.id === s.id) ?? scene?.groups.find((g) => g.id === s.id))?.line;
+      if (line) showLine(line);
+    },
   };
 
   const showLine = (line: number) => {
@@ -138,8 +173,15 @@ function Studio() {
         e.preventDefault();
         setDialog((d) => (d === "command" ? null : "command"));
       } else if (e.key === "Escape" && !e.defaultPrevented) {
-        setSelection(null);
+        setPicked(null);
         setDrawer(false);
+      } else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
+        // One history for the text and the canvas; other fields keep their own.
+        const el = e.target as HTMLElement;
+        if (el.closest("input, [role=dialog]")) return;
+        e.preventDefault();
+        if (e.shiftKey || e.key.toLowerCase() === "y") redo();
+        else undo();
       }
     };
     window.addEventListener("keydown", keys);
@@ -171,7 +213,7 @@ function Studio() {
             icon: <Network />,
             run: () => {
               if (view === "code") setView("split");
-              pick(n.id);
+              choose({ kind: "node", id: n.id });
             },
           })),
           ...docs.filter((d) => d.id !== doc.id).map((d) => ({ id: d.id, group: "Go to diagram", name: d.name, icon: <FileText />, run: () => select(d.id) })),
@@ -199,55 +241,67 @@ function Studio() {
               ref={editor}
               value={doc.source}
               problems={error ? [...problems, { line: 1, message: error }] : problems}
-              onChange={setSource}
+              onChange={(v) => {
+                setSource(v);
+                // Positions in the diagram may have shifted under a selected connection.
+                if (selection) choose(null);
+              }}
+              marked={marked}
               onHelp={() => setDialog("help")}
               onCaret={(line) => {
                 const at = scene?.nodes.find((n) => n.line === line);
-                pick(at?.id ?? null);
+                choose(at ? { kind: "node", id: at.id, quiet: true } : null);
               }}
             />
           }
           preview={
             scene && (
               <Canvas
+                key={shown.id}
                 scene={scene}
+                kind={shown.kind}
                 palette={palette}
-                fitKey={shown.id}
                 contentRef={content}
                 direction={diagram.direction}
-                onDirection={
-                  diagram.kind === "sequence"
-                    ? undefined
-                    : phone
-                      ? setPhoneDirection
-                      : (d) => change(setDirection(doc.source, d), d === "down" ? "Laid out top to bottom" : "Laid out left to right")
-                }
-                selected={node?.id ?? null}
-                onSelect={pick}
-                onPickLine={showLine}
+                onDirection={diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
+                selection={selection}
+                onSelect={choose}
+                naming={mine?.naming ?? null}
+                onNaming={(id) => {
+                  if (id) {
+                    const group = !scene.nodes.some((n) => n.id === id);
+                    setPicked({ doc: doc.id, selection: { kind: group ? "group" : "node", id }, naming: id });
+                  } else setPicked((p) => p && { doc: p.doc, selection: p.selection });
+                }}
+                actions={actions}
+                history={{ undo: steps?.past.length ? undo : undefined, redo: steps?.future.length ? redo : undefined }}
               >
+                <AddMenu
+                  kind={diagram.kind}
+                  onAdd={(look) => actions.add(look)}
+                  onGroup={() => actions.addGroup()}
+                  onIcons={() => {
+                    if (selection?.kind === "node") choose(null);
+                    setDialog("icon");
+                  }}
+                />
                 {!scene.nodes.length && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-                    <p className="font-medium">Nothing to draw yet</p>
-                    <p className="text-sm text-muted-foreground">Type <code className="rounded bg-muted px-1">a -&gt; b</code> in the editor, or start from a template.</p>
-                    <Button size="sm" className="pointer-events-auto" onClick={() => setDialog("new")}><Plus /> Choose a template</Button>
+                    <p className="font-medium">Nothing here yet</p>
+                    <p className="text-sm text-muted-foreground">Use Add to place your first node, or start from a template.</p>
+                    <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => setDialog("new")}>Choose a template</Button>
                   </div>
                 )}
                 {problems.length > 0 && view === "diagram" && (
-                  <Button variant="outline" size="sm" className="absolute top-3 left-3 text-destructive shadow-md" onClick={() => showLine(problems[0].line)}>
+                  <Button variant="outline" size="sm" className="absolute top-3 right-3 text-destructive shadow-md" onClick={() => showLine(problems[0].line)}>
                     {problems.length} {problems.length === 1 ? "problem" : "problems"} in the code
                   </Button>
                 )}
-                {node && (
-                  <Inspector
-                    key={`${node.id}:${node.label}`}
-                    scene={scene}
-                    node={node}
-                    onSelect={pick}
-                    onRename={(label) => change(editNode(doc.source, node, { label }), "Renamed")}
-                    onIcon={() => setDialog("icon")}
-                    onShowCode={() => node.line && showLine(node.line)}
-                  />
+                {!tipsSeen && !selection && scene.nodes.length > 0 && (
+                  <div className="absolute bottom-16 left-1/2 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover py-1 pr-1 pl-3 text-xs text-muted-foreground shadow-md">
+                    <span>{phone ? "Tap a node to edit it. Drag its + to connect." : "Click a node to edit it. Double-click to rename. Drag its + to connect."}</span>
+                    <Button variant="ghost" size="icon-xs" aria-label="Hide tip" onClick={hideTips}><X /></Button>
+                  </div>
                 )}
               </Canvas>
             )
@@ -263,9 +317,15 @@ function Studio() {
       <IconDialog
         open={dialog === "icon"}
         onOpenChange={toggle("icon")}
+        about={selectedNode ? `Choose an icon for ${selectedNode.label}.` : "Choose an icon to add a node with it."}
         onPick={(icon) => {
           setDialog(null);
-          if (node) change(editNode(doc.source, node, { icon }), "Icon changed");
+          if (selectedNode) change(editNode(doc.source, selectedNode.id, { icon }));
+          else {
+            const name = icon.replace(/^(aws|azure|gcp|k8s)-/, "").replaceAll("-", " ");
+            // After the dialog has handed focus back.
+            setTimeout(() => actions.add({ icon, label: name[0].toUpperCase() + name.slice(1) }), 50);
+          }
         }}
       />
     </div>

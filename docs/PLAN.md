@@ -25,7 +25,7 @@ logos). No code or assets are taken from either. Folder layout follows
 | --- | --- | --- |
 | Diagram types | Architecture, flowchart, ERD, sequence | BPMN, C4 levels, mind map |
 | Editor | Syntax colours, autocomplete, icon browser, line errors | Format, find and replace |
-| Canvas | Pan, zoom, fit, light/dark, click to jump to the line | Drag to adjust, highlight the node under the cursor |
+| Canvas | Pan, zoom, fit, light/dark, add, connect, restyle and delete in place | Drag to adjust, highlight the node under the cursor |
 | Icons | Generic set, tech brand logos, AWS, Azure, GCP and Kubernetes | More services per vendor |
 | From code | package.json, compose, Prisma, Actions, Terraform, Kubernetes | Helm, SQL, OpenAPI, imports graph |
 | GitHub | OAuth, open, commit, pull requests, conflict diff, SVG alongside | Webhooks, Action, GitHub App |
