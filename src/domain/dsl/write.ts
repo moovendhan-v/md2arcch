@@ -1,3 +1,4 @@
+import { fullLabel } from "./parse";
 import type { Diagram, DiagramGroup, DiagramNode } from "./types";
 
 const clean = (s: string) => s.replace(/["\n\r{}[\]]/g, " ").trim();
@@ -14,9 +15,9 @@ export function write(d: Diagram): string {
   if (d.title) out.push(`title ${clean(d.title)}`);
   out.push(`direction ${d.direction}`, "");
 
-  const declare = (n: DiagramGroup & { shape?: string }) => {
+  const declare = (n: DiagramGroup & { shape?: string; note?: string }) => {
     const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`].filter(Boolean).join(", ");
-    return `${n.id} "${clean(n.label)}"${attrs ? ` [${attrs}]` : ""}`;
+    return `${n.id} "${clean(fullLabel(n))}"${attrs ? ` [${attrs}]` : ""}`;
   };
   const node = (n: DiagramNode, pad: string) => {
     const head = declare(n);
@@ -36,6 +37,6 @@ export function write(d: Diagram): string {
   level(undefined, "");
 
   if (d.edges.length) out.push("");
-  for (const e of d.edges) out.push(`${e.step ? `${e.step}. ` : ""}${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}`);
+  for (const e of d.edges) out.push(`${e.step ? `${e.step}. ` : ""}${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}${e.color ? ` [color: ${e.color}]` : ""}`);
   return out.join("\n") + "\n";
 }

@@ -1,4 +1,4 @@
-export const TEMPLATE_GROUPS = ["AWS", "Azure", "Google Cloud", "Kubernetes", "Workflows", "General"] as const;
+export const TEMPLATE_GROUPS = ["AWS", "Azure", "Google Cloud", "Kubernetes", "Workflows", "Documents", "General"] as const;
 
 export interface Template {
   id: string;
@@ -6,7 +6,48 @@ export interface Template {
   group: (typeof TEMPLATE_GROUPS)[number];
   about: string;
   source: string;
+  /** A whole file: text with diagrams in it. */
+  document?: string;
 }
+
+const SHOP = `diagram architecture
+direction right
+
+group store "Customers" [icon: users] {
+  shopper "Shoppers | Web and mobile app" [icon: users]
+  staff "Store staff | Back office" [icon: user]
+}
+
+group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
+  cdn "CloudFront | Cached pages" [icon: aws-cloudfront]
+  login "Cognito | Sign-in and MFA" [icon: aws-cognito]
+  assets "S3 | Product pictures" [icon: aws-s3]
+  group vpc "VPC / Two AZs" [icon: aws-vpc, color: #8b5cf6] {
+    group public "Public subnets" [color: #22c55e] {
+      alb "Load Balancer | Path-based routing" [icon: aws-elb]
+    }
+    group private "Private subnets" [color: #0ea5e9] {
+      api "Shop API | Orders and stock" [icon: aws-fargate]
+      admin "Admin API | Prices and refunds" [icon: aws-fargate]
+      db "Aurora | PostgreSQL, Multi-AZ" [icon: aws-aurora]
+    }
+  }
+  bus "EventBridge | Order events" [icon: aws-eventbridge]
+  mail "SES | Order emails" [icon: aws-ses]
+}
+
+shopper -> cdn : HTTPS [color: #7c3aed]
+shopper -> login : Sign in [color: #7c3aed]
+cdn -> assets [color: #7c3aed]
+cdn -> alb : /api [color: #2563eb]
+staff -> alb : HTTPS [color: #2563eb]
+alb -> api [color: #2563eb]
+alb -> admin [color: #2563eb]
+api -> db [color: #2563eb]
+admin -> db [color: #2563eb]
+api --> bus : OrderCreated [color: #0f766e]
+bus --> mail [color: #0f766e]
+`;
 
 /** The first one is the diagram a new visitor starts with. */
 export const TEMPLATES: Template[] = [
@@ -44,6 +85,119 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
 4. alb -> app
 5a. app -> cache
 5b. app -> db
+`,
+  },
+  {
+    id: "shop-document",
+    name: "Architecture on one page",
+    group: "Documents",
+    about: "Text, a diagram, one row per workflow, and the facts at the bottom",
+    source: SHOP,
+    document: `# Web shop on AWS
+
+Proposed architecture / eu-west-1 | One page | For review
+
+## Overview
+
+Shoppers reach the shop through **CloudFront**. Everything that changes data goes through the load balancer to two small services that share one database.
+
+\`\`\`arch
+${SHOP}\`\`\`
+
+## Workflows
+
+\`\`\`flows
+# Web access [color: #4f46e5]
+Browser | Shop and back office | Shoppers and staff
+-> CloudFront [icon: aws-cloudfront] | Route 53 for DNS | Edge delivery
+-> Amazon S3 [icon: aws-s3] | Pages and pictures | Private origin
+
+# Place an order [color: #1d63b0]
+Shop page | Cart and address | Signed-in shopper
+-> Load Balancer [icon: aws-elb] | Forwards to private tasks | HTTPS 443
+-> Shop API [icon: aws-fargate] | Checks stock and price | ECS on Fargate
+-> Aurora [icon: aws-aurora] | Saves the order | PostgreSQL
+
+# After the order [color: #0f766e]
+Shop API [icon: aws-fargate] | Sends OrderCreated | Event
+--> EventBridge [icon: aws-eventbridge] | Routes to who needs it | Event bus
+--> Amazon SES [icon: aws-ses] | Confirms the order | Email
+
+# Delivery [color: #9a4f12]
+GitHub [icon: github] | App and infrastructure code | Source control
+-> CodeBuild [icon: aws-codebuild] | Test and build images | Every merge
+-> Amazon ECR [icon: aws-ecr] | Stores the images | Registry
+-> Fargate [icon: aws-fargate] | Rolls out without downtime | Deployment
+\`\`\`
+
+\`\`\`columns
+# Network
+- Two Availability Zones
+- Private subnets for apps and data
+- NAT and VPC endpoints
+
+# Security
+- IAM roles per service
+- Secrets Manager and KMS
+- WAF in front of CloudFront
+
+# Operations
+- CloudWatch logs and alarms
+- Daily database backups
+- Terraform for everything
+\`\`\`
+`,
+  },
+  {
+    id: "aws-event-driven",
+    name: "Event-driven orders",
+    group: "AWS",
+    about: "One event, three services that react to it",
+    source: `diagram architecture
+title AWS Event-Driven Architecture
+direction right
+
+group aws "AWS Cloud" [icon: cloud] {
+  gateway "Amazon API Gateway" [icon: aws-api-gateway]
+  create "AWS Lambda | Create order" [icon: aws-lambda]
+  bus "Amazon EventBridge" [icon: aws-eventbridge]
+  stock "AWS Lambda | Update inventory" [icon: aws-lambda]
+  notify "Amazon SNS | Notify subscribers" [icon: aws-sns]
+  stream "Amazon Kinesis | Stream order data" [icon: aws-kinesis]
+}
+
+gateway -> create
+create -> bus : OrderCreated
+bus -> stock
+bus -> notify
+bus -> stream
+`,
+  },
+  {
+    id: "aws-bulk-notifications",
+    name: "Bulk notifications",
+    group: "AWS",
+    about: "Send email, SMS and push to a long list, with a queue for what fails",
+    source: `diagram architecture
+title AWS Bulk Notification Service
+direction right
+
+group aws "AWS Cloud" [icon: cloud] {
+  list "Amazon S3 | Recipient CSV" [icon: aws-s3]
+  split "AWS Lambda | Queue recipients" [icon: aws-lambda]
+  queue "Amazon SQS | Delivery queue" [icon: aws-sqs]
+  send "AWS Lambda | Send messages" [icon: aws-lambda]
+  email "Amazon SES | Email" [icon: aws-ses]
+  sms "Amazon SNS | SMS" [icon: aws-sns]
+  push "Amazon SNS | Mobile push" [icon: aws-sns]
+  dead "Dead-letter queue" [icon: aws-sqs]
+}
+
+list -> split -> queue -> send
+send -> email
+send -> sms
+send -> push
+queue --> dead : After retries
 `,
   },
   {

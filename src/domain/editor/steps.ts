@@ -26,7 +26,7 @@ export function setSteps(source: string, steps: Steps): string {
       let start = 0;
       for (let k = 1; k <= own.length; k++) {
         if (k < own.length && own[k] === stepAfter(own[k - 1])) continue;
-        out.push(writeEdge(l.ids.slice(start, k + 1), l.arrows.slice(start, k), l.label, own[start]));
+        out.push(writeEdge(l.ids.slice(start, k + 1), l.arrows.slice(start, k), l.label, own[start], l.color));
         start = k;
       }
       const indent = /^\s*/.exec(raw)![0];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parse, STEP } from "@/domain/dsl/parse";
-import { SHAPES, type Diagram } from "@/domain/dsl/types";
+import { SHAPES, type Diagram, type DiagramNode } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveTo, removeNode, setDirection, setTitle, ungroup } from "@/domain/editor/node-edit";
 import { clearSteps, numberSteps } from "@/domain/editor/steps";
 
@@ -150,6 +150,7 @@ export function changesBetween(before: Diagram, after: Diagram): Changes {
     }
     const what = [
       was.label !== x.label && `renamed from ${was.label}`,
+      (was as Partial<DiagramNode>).note !== (x as Partial<DiagramNode>).note && "new small text",
       was.parent !== x.parent && (x.parent ? `moved into ${name(x.parent)}` : `moved out of ${name(was.parent!)}`),
       was.icon !== x.icon && "new icon",
       was.color !== x.color && "new colour",

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Circle, Code2, Copy, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Check, RectangleHorizontal } from "lucide-react";
+import { ArrowLeftRight, Circle, Code2, Copy, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Type, Check, RectangleHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -24,6 +24,8 @@ export interface CanvasActions {
   /** Draw a boundary around nodes or a group. */
   wrap(ids: string[], boundary: Service): void;
   duplicate(id: string): void;
+  /** Add free text and ask for its words. */
+  write(place: Place): void;
   connect(from: string, to: string): void;
   rename(id: string, label: string): void;
   style(selection: Selection, look: Look): void;
@@ -41,6 +43,7 @@ const SHAPES: [Shape, string, typeof Square][] = [
   ["pill", "Pill", Circle],
   ["diamond", "Decision", Diamond],
   ["cylinder", "Database", Cylinder],
+  ["text", "Text only", Type],
 ];
 
 /** A floating bar above a box on the canvas, or below it when there is no room. */
@@ -203,13 +206,14 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename, o
     const set = (look: EdgeLook) => actions.edge(selection.index, look);
     return (
       <Anchored box={box} label="Connection">
-        {kind !== "erd" && <StepInput key={`${selection.index}:${e.step}`} value={e.step ?? ""} onSave={(step) => set({ step })} />}
-        <EdgeLabel key={`${selection.index}:${e.label}`} value={e.label ?? ""} onSave={(label) => set({ label })} />
+        {kind !== "erd" && <StepInput key={`step:${selection.index}:${e.step}`} value={e.step ?? ""} onSave={(step) => set({ step })} />}
+        <EdgeLabel key={`label:${selection.index}:${e.label}`} value={e.label ?? ""} onSave={(label) => set({ label })} />
         {kind !== "sequence" && kind !== "erd" && <Tool name="Insert a service here" onClick={() => onAsk("between")}><Plus /></Tool>}
         <Divider />
         <Tool name="Solid" pressed={arrow === "->"} onClick={() => set({ arrow: "->" })}><MoveRight /></Tool>
         <Tool name="Dashed" pressed={arrow === "-->"} onClick={() => set({ arrow: "-->" })}><Spline strokeDasharray="4 3" /></Tool>
         {kind !== "sequence" && <Tool name="Both ways" pressed={arrow === "<->"} onClick={() => set({ arrow: "<->" })}><MoveHorizontal /></Tool>}
+        <Colours value={e.color} onPick={(color) => set({ color })} />
         <Tool name="Reverse" onClick={() => set({ reverse: true })}><ArrowLeftRight /></Tool>
         <Divider />
         {remove}
@@ -240,7 +244,7 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename, o
       <Tool name="Rename" onClick={onRename}><Pencil /></Tool>
       {kind !== "erd" && <Tool name="Change service" onClick={() => onAsk("replace")}><Shapes /></Tool>}
       <Colours value={n.color} onPick={(color) => actions.style(selection, { color })} />
-      {!n.fields && !isCard(n) && kind !== "sequence" && (
+      {!n.fields && !isCard(n, kind) && kind !== "sequence" && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Shape" title="Shape"><Current /></Button>

@@ -24,6 +24,22 @@ export function takeStep(line: string): { step?: string; rest: string } {
   return m ? { step: m[1].toLowerCase(), rest: line.slice(m[0].length) } : { rest: line };
 }
 
+const EDGE_COLOR = /\s*\[\s*color\s*:\s*(#[0-9a-fA-F]{3,8})\s*\]$/;
+/** The colour at the end of a connection: `api -> db : SQL [color: #16a34a]`. */
+export function takeColor(line: string): { color?: string; rest: string } {
+  const m = EDGE_COLOR.exec(line);
+  return m ? { color: m[1], rest: line.slice(0, m.index) } : { rest: line };
+}
+
+/** `"Lambda | Create order"` is a name with small text under it. */
+export function splitLabel(text: string): { label: string; note?: string } {
+  const [label, ...rest] = text.split("|").map((s) => s.trim());
+  const note = rest.filter(Boolean).join("\n");
+  return label && note ? { label, note } : { label: label || text };
+}
+/** The name and the small text as they are written. */
+export const fullLabel = (n: { label: string; note?: string }) => [n.label, ...(n.note?.split("\n") ?? [])].join(" | ");
+
 /** Along a chain each connection is the next step: 3a, then 4a. */
 export const stepAfter = (step: string | undefined, by = 1) => step?.replace(/\d+/, (n) => String(Number(n) + by));
 
@@ -117,7 +133,8 @@ export function parse(source: string): ParseResult {
     }
 
     if (ARROW_SPLIT.test(line.replace(/"[^"]*"/g, '""'))) {
-      const { step, rest } = takeStep(line);
+      const { step, rest: numbered } = takeStep(line);
+      const { color, rest } = takeColor(numbered);
       const colon = rest.indexOf(":");
       const chain = colon < 0 ? rest : rest.slice(0, colon);
       const label = colon < 0 ? undefined : rest.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
@@ -127,7 +144,7 @@ export function parse(source: string): ParseResult {
       for (const id of ids) if (!groupIds.has(id)) ensure(id);
       for (let i = 0; i + 1 < ids.length; i++) {
         const arrow = parts[i * 2 + 1];
-        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->", ...(step && { step: stepAfter(step, i) }) });
+        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->", ...(step && { step: stepAfter(step, i) }), ...(color && { color }) });
       }
       return;
     }
@@ -141,7 +158,7 @@ export function parse(source: string): ParseResult {
     const n = ensure(id);
     implicit.delete(id);
     n.line = current;
-    n.label = label ?? n.label;
+    if (label !== undefined) Object.assign(n, { note: undefined }, splitLabel(label));
     n.icon = attrs.icon ?? n.icon;
     n.color = attrs.color ?? n.color;
     if ((SHAPES as readonly string[]).includes(attrs.shape)) n.shape = attrs.shape as Shape;

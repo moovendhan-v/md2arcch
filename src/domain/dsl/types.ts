@@ -1,7 +1,7 @@
 export const KINDS = ["architecture", "flowchart", "erd", "sequence"] as const;
 export type DiagramKind = (typeof KINDS)[number];
 export type Direction = "right" | "down";
-export const SHAPES = ["box", "pill", "diamond", "cylinder"] as const;
+export const SHAPES = ["box", "pill", "diamond", "cylinder", "text"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export interface Field {
@@ -13,6 +13,8 @@ export interface Field {
 export interface DiagramNode {
   id: string;
   label: string;
+  /** Small text under the name; more lines are separated by line breaks. */
+  note?: string;
   icon?: string;
   shape: Shape;
   color?: string;
@@ -39,6 +41,7 @@ export interface DiagramEdge {
   label?: string;
   dashed: boolean;
   both: boolean;
+  color?: string;
   /** Its place in the flow, such as 1, 2, 3a or 3b. */
   step?: string;
 }

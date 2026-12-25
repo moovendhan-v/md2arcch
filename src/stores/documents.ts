@@ -36,6 +36,8 @@ export interface Doc {
   /** The Markdown around the diagram, heading included. */
   before: string;
   after: string;
+  /** The word after the backticks of its block, where it is not the usual one. */
+  fence?: string;
 }
 
 interface State {
@@ -49,6 +51,10 @@ interface Documents extends State {
   select(id: string): void;
   /** Add a page to a workspace, or without `space` a new workspace with this page. */
   add(page: { name: string; source: string; id?: string; space?: string; repo?: string }): void;
+  /** Add a workspace from the text of a whole file. */
+  addBook(name: string, text: string, repo?: string): void;
+  /** Change a workspace as text. Returns false, and changes nothing, when there is no diagram in it. */
+  write(space: string, text: string): boolean;
   /** Open a file from GitHub as a workspace. Returns false when it had no diagram in it yet. */
   open(link: RepoLink): boolean;
   /** Change the open page, or another one. */
@@ -75,6 +81,9 @@ const START: State = {
   activeId: "welcome",
 };
 const page = (space: string, name: string, source: string, id: string = crypto.randomUUID()): Doc => ({ id, space, name, source, before: newBefore(name), after: "" });
+
+/** Nothing was done yet: only the first diagram is there, as it came. */
+const isFresh = (s: State) => s.docs.length === 1 && s.docs[0].id === START.activeId && s.docs[0].source === START.docs[0].source && !s.spaces[0].link;
 
 const pagesOf = (docs: Doc[], space: string) => docs.filter((d) => d.space === space);
 /** A file as a workspace holds it. */
@@ -127,10 +136,34 @@ export const useDocuments = create<Documents>()(
             return { spaces: freed(s.spaces, space), docs: place(s.docs, space, pages), activeId: id };
           }
           // The untouched first diagram makes room for the one that was chosen.
-          const fresh = s.docs.length === 1 && s.docs[0].id === START.activeId && s.docs[0].source === START.docs[0].source && !s.spaces[0].link;
+          const fresh = isFresh(s);
           const own: Space = { id: crypto.randomUUID(), name, head: newHead(name), repo };
           return { spaces: [...(fresh ? [] : s.spaces), own], docs: [...(fresh ? [] : s.docs), page(own.id, name, source, id)], activeId: id };
         }),
+      addBook: (name, text, repo) => {
+        const book = parseBook(text);
+        const id = crypto.randomUUID();
+        const pages = match(id, book, []);
+        if (!pages.length) return;
+        set((s) => {
+          const fresh = isFresh(s);
+          return { spaces: [...(fresh ? [] : s.spaces), { id, name: titleOf(book.head) ?? name, head: book.head, repo }], docs: [...(fresh ? [] : s.docs), ...pages], activeId: pages[0].id };
+        });
+      },
+      write: (id, text) => {
+        const book = parseBook(text);
+        if (!book.pages.length) return false;
+        set((s) => {
+          const pages = match(id, book, pagesOf(s.docs, id));
+          return {
+            // An .arch file has no room for text.
+            spaces: change(freed(s.spaces, id), id, (x) => ({ head: book.head, name: titleOf(book.head) ?? x.name })),
+            docs: place(s.docs, id, pages),
+            activeId: selectSpace(s).id === id && !pages.some((p) => p.id === s.activeId) ? pages[0].id : s.activeId,
+          };
+        });
+        return true;
+      },
       open: (link) => {
         const book = read(link);
         const id = crypto.randomUUID();
@@ -211,6 +244,9 @@ export function textOf(space: Space, docs: Doc[]): string {
   const pages = pagesOf(docs, space.id);
   return space.link && isLegacy(space.link.path) ? pages[0].source : writeBook({ head: space.head, pages });
 }
+
+/** The workspace as Markdown, whatever kind of file it is saved in. */
+export const bookOf = (space: Space, docs: Doc[]): string => writeBook({ head: space.head, pages: pagesOf(docs, space.id) });
 
 /** Whether a file on GitHub says the same as this text, however it is laid out. */
 export const sameText = (path: string, a: string, b: string) => a === b || (!isLegacy(path) && canonical(a) === canonical(b));

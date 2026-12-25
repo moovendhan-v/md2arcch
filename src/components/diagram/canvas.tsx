@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, ListOrdered, Maximize, Minus, Play, Plus, Redo2, RefreshCw, Undo2, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { DiagramKind, Direction } from "@/domain/dsl/types";
@@ -14,6 +14,9 @@ import { focusStyle } from "./focus-style";
 import { BASICS, SERVICES, serviceOf, suggest, type Service } from "@/data/services";
 import { useMine } from "@/stores/icons";
 import { Anchored, SelectionBar, type CanvasActions } from "./selection-bar";
+import type { CanvasTool } from "@/components/shell/tool-rail";
+import { TOOL_KEYS } from "@/components/shell/tool-rail";
+import { fullLabel } from "@/domain/dsl/parse";
 import type { Selection } from "./selection";
 import { QuickPicker, SERVICE_TYPE } from "./service-picker";
 import { useTween } from "./use-tween";
@@ -35,6 +38,10 @@ interface Props {
   history: { undo?(): void; redo?(): void };
   /** Only look: a proposal is being shown. */
   readOnly?: boolean;
+  tool: CanvasTool;
+  onTool(tool: CanvasTool): void;
+  /** Asks what to add. */
+  adder?: Ref<() => void>;
   marks?: Marks;
   /** Overlay, drawn above the diagram. */
   children?: ReactNode;
@@ -127,7 +134,7 @@ function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom
  * The diagram, editable in place: click to select, double-click to rename, drag a node's
  * plus to connect it. Dragging elsewhere pans; the wheel or two fingers zoom.
  */
-export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, marks, children }: Props) {
+export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, tool, onTool, adder, marks, children }: Props) {
   const scene = useTween(target);
   const mine = useMine();
   const { svg, view, fit, focus, pan, zoom, reveal } = useView(target);
@@ -235,6 +242,9 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     }
   };
 
+  const middleOfView = (): Box => ({ x: svg.current!.clientWidth / 2, y: 120, width: 0, height: 0 });
+  useImperativeHandle(adder, () => () => ask(middleOfView(), {}));
+
   /** The nearest node in the direction of an arrow key. */
   const step = (dx: number, dy: number) => {
     const from = target.nodes.find((n) => n.id === chosenId);
@@ -272,8 +282,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     }
     if (e.key === "/") {
       e.preventDefault();
-      return ask({ x: svg.current!.clientWidth / 2, y: 120, width: 0, height: 0 }, {});
+      return ask(middleOfView(), {});
     }
+    const pickedTool = !e.shiftKey && TOOL_KEYS[key];
+    if (pickedTool && (grouped || (pickedTool !== "boundary" && pickedTool !== "text"))) return onTool(pickedTool);
+    if (e.key === "Escape" && tool !== "select") return onTool("select");
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (arrows[e.key]) step(...arrows[e.key]);
     else if ((e.key === "Delete" || e.key === "Backspace") && selection) actions.remove(selection);
@@ -316,7 +329,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         role="application"
         aria-label="Diagram. Arrow keys move between nodes, Enter renames, Tab adds what comes next, Delete removes."
         tabIndex={0}
-        className={`size-full touch-none outline-none select-none ${wire || loose ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
+        className={`size-full touch-none outline-none select-none ${tool === "text" ? "cursor-text [&_*]:cursor-text" : wire || loose || tool === "boundary" || tool === "connect" ? "cursor-crosshair [&_*]:cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
         onKeyDown={keys}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -328,7 +341,16 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             return setWire(null);
           }
           // Read the target now: pointer capture makes later events target the svg.
-          const from = attr(e.target, "grip");
+          if (tool === "hand") {
+            drag.current = { type: "press", x: e.clientX, y: e.clientY, hit: null, moved: false };
+            return;
+          }
+          if (tool === "boundary" && !readOnly) {
+            setAsking(null);
+            drag.current = { type: "sweep", x: e.clientX, y: e.clientY, moved: false };
+            return;
+          }
+          const from = attr(e.target, "grip") ?? (tool === "connect" && !readOnly ? nodeUnder(toScene(e)) : null);
           const at = hit(e.target);
           const id = at?.kind === "node" ? at.id : at?.kind === "group" && (e.target as Element).closest("[data-header]") ? at.id : null;
           // With a finger, dragging pans, unless the node was selected first.
@@ -338,13 +360,13 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             drag.current = { type: "sweep", x: e.clientX, y: e.clientY, moved: false };
             return;
           }
-          if (free && !from && !e.shiftKey) {
+          if (free && !from && !e.shiftKey && tool === "select") {
             drag.current = { type: "carry", id, group: at?.kind === "group", x: e.clientX, y: e.clientY, moved: false };
             return;
           }
           const end = attr(e.target, "end");
           // With a finger, dragging pans, unless the connection was selected first.
-          if (at?.kind === "edge" && !e.shiftKey && (end || e.pointerType === "mouse" || (selection?.kind === "edge" && selection.index === at.index))) {
+          if (at?.kind === "edge" && tool === "select" && !e.shiftKey && (end || e.pointerType === "mouse" || (selection?.kind === "edge" && selection.index === at.index))) {
             drag.current = { type: "end", index: at.index, side: end === "from" || end === "to" ? end : nearEnd(at.index, toScene(e)), x: e.clientX, y: e.clientY, moved: false };
             return;
           }
@@ -401,10 +423,20 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             if (over && over !== target.edges[d.index][d.side]) actions.edge(d.index, { [d.side]: over });
             return;
           }
+          if (d.type === "sweep" && tool === "boundary" && (!sweep || !d.moved)) {
+            const group = groupUnder(toScene(e)) ?? undefined;
+            onTool("select");
+            return setAsking({ at: toScreen(spot(toScene(e))), label: "Draw a boundary", first: BOUNDARIES, pool: BOUNDARIES, onPick: (s) => actions.add(s, { group }) });
+          }
           if (d.type === "sweep") {
             if (!sweep || !d.moved) return onSelect(null);
             const area = { x: Math.min(sweep.a.x, sweep.b.x), y: Math.min(sweep.a.y, sweep.b.y), width: Math.abs(sweep.a.x - sweep.b.x), height: Math.abs(sweep.a.y - sweep.b.y) };
             const ids = scene.nodes.filter((n) => n.x < area.x + area.width && n.x + n.width > area.x && n.y < area.y + area.height && n.y + n.height > area.y).map((n) => n.id);
+            if (tool === "boundary") {
+              const group = groupUnder({ x: area.x + area.width / 2, y: area.y + area.height / 2 }) ?? undefined;
+              onTool("select");
+              return setAsking({ at: toScreen(area), label: "Draw a boundary", first: BOUNDARIES, pool: BOUNDARIES, onPick: (s) => (ids.length ? actions.wrap(ids, s) : actions.add(s, { group })) });
+            }
             return onSelect(ids.length > 1 ? { kind: "many", ids } : ids.length ? { kind: "node", id: ids[0] } : null);
           }
           if (d.type === "carry") {
@@ -414,7 +446,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             return;
           }
           if (d.type === "press") {
-            if (d.moved) return;
+            if (d.moved || tool === "hand") return;
+            if (tool === "text" && !readOnly && d.hit?.kind !== "node") {
+              onTool("select");
+              return actions.write({ group: groupUnder(toScene(e)) ?? undefined });
+            }
             // Shift adds to the selection, or takes away from it.
             if (e.shiftKey && d.hit?.kind === "node") {
               const { id } = d.hit;
@@ -424,6 +460,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             }
             return onSelect(d.hit);
           }
+          onTool("select");
           const over = d.moved ? nodeUnder(toScene(e)) : null;
           if (over && (over !== d.from || kind === "sequence")) actions.connect(d.from, over);
           else if (!over) {
@@ -489,11 +526,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           </g>
           {marks && (
             <g pointerEvents="none" fill="none" data-marks="">
-              {marks.edges.map((i) => scene.edges[i] && <path key={i} d={roundedPath(scene.edges[i].points, 10)} stroke={ADDED} strokeWidth={2.4} strokeDasharray={scene.edges[i].dashed ? "6 4" : undefined} />)}
+              {marks.edges.map((i) => scene.edges[i] && <path key={i} d={roundedPath(scene.edges[i].points, 8)} stroke={ADDED} strokeWidth={2.4} strokeDasharray={scene.edges[i].dashed ? "6 4" : undefined} />)}
               {([[marks.added, ADDED, "+"], [marks.changed, CHANGED, "~"]] as const).flatMap(([ids, color, sign]) =>
                 [...scene.groups, ...scene.nodes].filter((n) => ids.includes(n.id)).map((n) => (
                   <g key={n.id}>
-                    <rect x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={16} fill={color} fillOpacity={0.09} stroke={color} strokeWidth={2} strokeDasharray="7 4" />
+                    <rect x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={10} fill={color} fillOpacity={0.09} stroke={color} strokeWidth={2} strokeDasharray="7 4" />
                     <circle cx={n.x + n.width + 2} cy={n.y - 2} r={9} fill={color} />
                     <text x={n.x + n.width + 2} y={n.y + 2.5} textAnchor="middle" fontSize={14} fontWeight={700} fill="#ffffff">{sign}</text>
                   </g>
@@ -506,13 +543,13 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             {scene.edges.map((e, i) => <path key={i} data-edge={i} pointerEvents="stroke" d={roundedPath(e.points)} style={{ stroke: "transparent", strokeWidth: 14 / view.z, markerEnd: "none", markerStart: "none" }} />)}
           </g>
           {carry && carry.over !== (parentOf(carry.id) ?? null) && scene.groups.filter((g) => g.id === carry.over).map((g) => (
-            <rect key={g.id} pointerEvents="none" x={g.x} y={g.y} width={g.width} height={g.height} rx={16} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={2.5} />
+            <rect key={g.id} pointerEvents="none" x={g.x} y={g.y} width={g.width} height={g.height} rx={10} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={2.5} />
           ))}
           {sweep && <rect pointerEvents="none" x={Math.min(sweep.a.x, sweep.b.x)} y={Math.min(sweep.a.y, sweep.b.y)} width={Math.abs(sweep.a.x - sweep.b.x)} height={Math.abs(sweep.a.y - sweep.b.y)} rx={4} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={1 / view.z} />}
           {wire && origin && (
             <g pointerEvents="none">
               {scene.nodes.filter((n) => n.id === wire.over && n.id !== wire.from).map((n) => (
-                <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={16} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
+                <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={10} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
               ))}
               <path d={`M ${origin.x + origin.width / (sideways ? 1 : 2)} ${origin.y + origin.height / (sideways ? 2 : 1)} L ${wire.x} ${wire.y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
             </g>
@@ -520,7 +557,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           {loose && fixed && (
             <g pointerEvents="none">
               {[...scene.nodes, ...scene.groups].filter((n) => n.id === loose.over).map((n) => (
-                <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={16} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
+                <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={10} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
               ))}
               <path d={loose.side === "to" ? `M ${fixed.x} ${fixed.y} L ${loose.x} ${loose.y}` : `M ${loose.x} ${loose.y} L ${fixed.x} ${fixed.y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
             </g>
@@ -571,7 +608,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           />
         </Anchored>
       )}
-      {!readOnly && <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>}
+      {!readOnly && <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md md:hidden" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>}
       {walking !== null && (
         <div role="group" aria-label="Steps" className="absolute top-3 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1 text-sm shadow-lg max-sm:top-14">
           <Button variant="ghost" size="icon-sm" aria-label="Previous step" disabled={walking === 0} onClick={() => go(-1)}><ChevronLeft /></Button>
@@ -589,7 +626,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         <NameInput
           key={naming}
           box={toScreen(namedGroup ? { ...named, height: 40, width: Math.min(named.width, 180) } : named)}
-          value={named.label}
+          value={"shape" in named ? fullLabel(named) : named.label}
           zoom={view.z}
           onDone={(label) => {
             onNaming(null);
@@ -598,7 +635,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           }}
         />
       )}
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-lg">
+      <div className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-sm">
         <Button variant="ghost" size="icon-sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.undo} onClick={history.undo}><Undo2 /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!history.redo} onClick={history.redo}><Redo2 /></Button>
         {kind !== "erd" && target.edges.length > 0 && (!readOnly || numbers.length > 0) && (
@@ -636,16 +673,21 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             )}
           </>
         )}
-        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-        <Button variant="ghost" size="icon-sm" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1 / 1.25)}><Minus /></Button>
-        <span className="w-10 text-center text-xs tabular-nums text-muted-foreground">{Math.round(view.z * 100)}%</span>
-        <Button variant="ghost" size="icon-sm" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}><Plus /></Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Fit to screen" title="Fit to screen" onClick={() => fit()}><Maximize /></Button>
         {onDirection && (
           <Button variant="ghost" size="icon-sm" aria-label="Change layout direction" title={direction === "right" ? "Lay out top to bottom" : "Lay out left to right"} onClick={() => onDirection(direction === "right" ? "down" : "right")}>
             {direction === "right" ? <ArrowRight /> : <ArrowDown />}
           </Button>
         )}
+      </div>
+      <div className="absolute right-3 bottom-3 flex items-center gap-2">
+        <div className="rounded-xl border bg-popover p-1 shadow-sm">
+          <Button variant="ghost" size="icon-sm" aria-label="Fit to screen" title="Fit to screen" onClick={() => fit()}><Maximize /></Button>
+        </div>
+        <div className="flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-sm max-sm:hidden">
+        <Button variant="ghost" size="icon-sm" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1 / 1.25)}><Minus /></Button>
+        <span className="w-10 text-center text-xs tabular-nums text-muted-foreground">{Math.round(view.z * 100)}%</span>
+        <Button variant="ghost" size="icon-sm" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1.25)}><Plus /></Button>
+        </div>
       </div>
     </div>
   );

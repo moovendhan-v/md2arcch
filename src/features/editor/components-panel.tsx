@@ -8,6 +8,7 @@ import { QuickPicker, ServiceIcon } from "@/components/diagram/service-picker";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { BASICS, SERVICES, suggest, type Service } from "@/data/services";
+import { fullLabel } from "@/domain/dsl/parse";
 import type { Diagram, DiagramEdge, DiagramGroup, DiagramNode } from "@/domain/dsl/types";
 import { SWATCHES } from "@/domain/render/palette";
 import { useMine } from "@/stores/icons";
@@ -176,7 +177,7 @@ export function ComponentsPanel({ diagram, selection, onSelect, actions }: Props
           <button type="button" disabled={kind === "erd"} aria-label={`Change the icon of ${n.label}`} title="Change the icon" className="flex size-8 shrink-0 items-center justify-center rounded-md outline-none enabled:hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setPicking({ what: "icon", at: n.id })}>
             <ServiceIcon service={n} size={22} />
           </button>
-          <Field value={n.label} required label={`Name of ${n.label}`} className="flex-1 text-sm" onSave={(label) => actions.style({ kind: "node", id: n.id }, { label })} />
+          <Field value={fullLabel(n)} required label={`Name of ${n.label}`} className="flex-1 text-sm" onSave={(label) => actions.style({ kind: "node", id: n.id }, { label })} />
           {n.fields && <span className="shrink-0 text-xs text-muted-foreground">{n.fields.length} columns</span>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`More for ${n.label}`} className="shrink-0 text-muted-foreground"><Ellipsis /></Button></DropdownMenuTrigger>

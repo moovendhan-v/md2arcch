@@ -1,5 +1,5 @@
 /**
- * A workspace is one Markdown file. Each page is a heading with a ```md2arch block under it;
+ * A workspace is one Markdown file. Each page is a heading with a ```md2arch or ```arch block under it;
  * everything else in the file is kept as it is.
  */
 
@@ -10,6 +10,8 @@ export interface Page {
   before: string;
   /** From the diagram to the next page. */
   after: string;
+  /** The word after the backticks, where it is not the usual one. */
+  fence?: string;
 }
 export interface Book {
   /** What comes before the first page. */
@@ -18,6 +20,11 @@ export interface Book {
 }
 
 export const FENCE = "md2arch";
+/** Shorter to type. md2slides has a language of its own under this name, which is left alone. */
+export const SHORT_FENCE = "arch";
+const FOREIGN = /=>|\]\s*\||^(?!\s*(?:group|entity)\s)[^"\n]*\{\s*$/m;
+const isDiagram = (language: string, source: string) => language === FENCE || (language === SHORT_FENCE && !FOREIGN.test(source));
+
 /** Where new workspaces go, and where the sidebar looks for them. */
 export const FOLDER = "docs/architecture/";
 export const isLegacy = (path: string) => path.endsWith(".arch");
@@ -65,7 +72,8 @@ export function parseBook(text: string): Book {
     const close = new RegExp(`^ {0,3}${marks[0]}{${marks.length},}[ \\t]*\\n?$`);
     let end = i + 1;
     while (end < lines.length && !close.test(lines[end])) end++;
-    if (language !== FENCE) {
+    const source = lines.slice(i + 1, end).join("");
+    if (!isDiagram(language, source)) {
       chunk.push(...lines.slice(i, end + 1));
       i = end;
       continue;
@@ -73,7 +81,7 @@ export function parseBook(text: string): Book {
     const at = heading < 0 ? chunk.length : heading;
     settle(at);
     const before = chunk.slice(at).join("");
-    book.pages.push({ name: HEADING.exec(chunk[at] ?? "")?.[2]?.trim() || `Page ${book.pages.length + 1}`, source: lines.slice(i + 1, end).join(""), before, after: "" });
+    book.pages.push({ name: HEADING.exec(chunk[at] ?? "")?.[2]?.trim() || `Page ${book.pages.length + 1}`, source, before, after: "", ...(language !== FENCE && { fence: language }) });
     chunk = [];
     heading = -1;
     i = end;
@@ -97,7 +105,7 @@ export function writeBook({ head, pages }: Book): string {
     // A longer fence, if the text has one in it.
     const longest = Math.max(2, ...[...p.source.matchAll(/^ {0,3}(`{3,})/gm)].map((m) => m[1].length));
     const fence = "`".repeat(longest + 1);
-    add(`${fence}${FENCE}\n${lineEnd(p.source)}${fence}\n`);
+    add(`${fence}${p.fence ?? FENCE}\n${lineEnd(p.source)}${fence}\n`);
     add(p.after);
   }
   return lineEnd(out);
@@ -121,12 +129,15 @@ export function picturePaths(path: string, pages: Pick<Page, "name">[]): string[
   });
 }
 
+/** The text above a page without the picture of it that GitHub shows. */
+export const withoutPicture = (before: string) => before.replace(PICTURE, "");
+
 /** Show the pictures in the file, so that GitHub draws the pages; with null, show none. */
 export function withPictures(book: Book, paths: string[] | null): Book {
   return {
     ...book,
     pages: book.pages.map((p, i) => {
-      const own = p.before.replace(PICTURE, "");
+      const own = withoutPicture(p.before);
       if (!paths) return { ...p, before: own };
       const alt = p.name.replace(/[[\]\\]/g, "");
       return { ...p, before: `${spaced(own)}![${alt}](${encodeURI(paths[i].split("/").pop()!)} "md2arch")\n\n` };

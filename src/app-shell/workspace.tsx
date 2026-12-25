@@ -13,10 +13,12 @@ import type { CanvasActions } from "@/components/diagram/selection-bar";
 import type { Selection } from "@/components/diagram/selection";
 import { EXPORTS, Header, type ExportFormat } from "@/components/shell/header";
 import { PageTabs } from "@/components/shell/page-tabs";
-import { Sidebar } from "@/components/shell/sidebar";
+import { FilesDrawer } from "@/components/shell/files-drawer";
+import { ToolRail, type CanvasTool } from "@/components/shell/tool-rail";
 import { WorkspaceList } from "@/components/shell/workspace-list";
 import { Split } from "@/components/shell/split";
 import { Button } from "@/components/ui/button";
+import { fullLabel } from "@/domain/dsl/parse";
 import type { Direction } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, removeNode, setDirection, splitEdge, ungroup, type Look, type Place } from "@/domain/editor/node-edit";
 import { clearSteps, continueSteps, numberSteps, shiftSteps, tidySteps } from "@/domain/editor/steps";
@@ -26,6 +28,8 @@ import { accepted } from "@/features/agents/link";
 import { useReview } from "@/features/agents/use-review";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
 import { CommandMenu, type Command } from "@/features/command/command-menu";
+import { DocumentView } from "@/features/document/document-view";
+import { IconsPanel } from "@/features/editor/icons-panel";
 import { ComponentsPanel } from "@/features/editor/components-panel";
 import { CodeEditor, type EditorHandle } from "@/features/editor/code-editor";
 import { download, toPng, toSvg } from "@/features/export/export";
@@ -43,7 +47,8 @@ import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
 import { api } from "@/services/api";
 import { useAgents } from "@/stores/agents";
-import { repoOf, selectActive, selectSpace, textOf, useDocuments } from "@/stores/documents";
+import { baseName } from "@/domain/workspace/markdown";
+import { pagesIn, repoOf, selectActive, selectSpace, textOf, useDocuments } from "@/stores/documents";
 import { breakStep, joinStep, redo, undo, useHistory } from "@/stores/history";
 import { useIcons } from "@/stores/icons";
 import { useUi } from "@/stores/ui";
@@ -85,7 +90,7 @@ function Studio() {
   const space = useDocuments(selectSpace);
   const text = textOf(space, docs);
   const { setSource, select } = useDocuments.getState();
-  const { view, setView, writing, sidebar, setSidebar, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
+  const { view, setView, writing, panel: listed, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
   const phone = useMedia("(max-width: 767px)");
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
@@ -93,6 +98,13 @@ function Studio() {
   const proposals = useAgents((s) => s.proposals);
   const agents = useAgents((s) => (s.on ? s.status : null));
   const [panel, setPanel] = useState(false);
+  const wide = useMedia("(min-width: 1024px)");
+  // The panel covers the canvas on narrow screens, so there it opens only when asked for.
+  const [over, setOver] = useState(false);
+  const icons = panel ? null : wide || over ? (listed ?? (over ? "library" : null)) : null;
+  const [tool, setTool] = useState<CanvasTool>("select");
+  const adder = useRef<() => void>(null);
+  const [replacing, setReplacing] = useState<string | null>(null);
   // A proposal is shown in place of the diagram, and the diagram itself stays as it is.
   const proposed = review && review.proposal.kind !== "commit" && !before ? review.after : undefined;
   const looking = !!review && review.proposal.kind !== "commit";
@@ -171,15 +183,18 @@ function Studio() {
   const openReview = (p: (typeof proposals)[number]) => {
     choose(null);
     setPanel(true);
-    if (view === "code") setView("split");
+    if (view === "code" || view === "document") setView("split");
     reviewing.start(p);
   };
 
   /** A click in the palette. What is selected decides where it goes, and stays selected to add more. */
   const fromPalette = (s: Service) => {
-    setDrawer(false);
-    if (looking) return void toast("Accept or reject the proposed change first");
-    if (view === "code") setView("split");
+    setOver(false);
+    if (looking) return void toast("Apply or reject the proposed change first");
+    if (replacing && replacing === selectedNode?.id && !s.boundary) {
+      setReplacing(null);
+      return actions.replace(replacing, s);
+    }
     const sel = selection?.kind === "node" && selection.quiet ? null : selection;
     if (s.boundary && (sel?.kind === "node" || sel?.kind === "many")) return wrap(sel.kind === "node" ? [sel.id] : sel.ids, s);
     if (sel?.kind === "edge") return actions.insert(sel.index, s);
@@ -208,8 +223,9 @@ function Studio() {
       const node = scene?.nodes.find((n) => n.id === id);
       // Keep a name the user gave; a service's own name follows the service.
       const own = !node || node.label === serviceOf(node.icon)?.name;
-      change(editNode(doc.source, id, { icon: s.icon, shape: s.shape ?? (s.provider === "general" ? undefined : "box"), ...(own ? { label: s.name } : {}) }));
+      change(editNode(doc.source, id, { icon: s.icon, shape: s.shape ?? (s.provider === "general" ? undefined : "box"), ...(own ? { label: node ? fullLabel({ ...node, label: s.name }) : s.name } : {}) }));
     },
+    write: (at) => added("node", addNode(doc.source, diagram.kind, { label: "Text", shape: "text" }, at), true),
     wrap,
     duplicate: (id) => added("node", duplicateNode(doc.source, id)),
     connect: (from, to) => {
@@ -270,7 +286,12 @@ function Studio() {
   };
 
   const onTheme = () => setTheme(resolvedTheme === "dark" ? "light" : "dark");
-  const onMenu = () => (matchMedia("(max-width: 1023px)").matches ? setDrawer((v) => !v) : setSidebar(!sidebar));
+  const onPanel = (next: "library" | "mine") => {
+    const close = icons === next;
+    setPanel(false);
+    setOver(!close);
+    setUi({ panel: close ? null : next });
+  };
 
   const onSave = useEffectEvent(save);
   useEffect(() => {
@@ -283,11 +304,12 @@ function Studio() {
         if (!document.querySelector("[role=dialog]")) onSave();
       } else if (e.key === "Escape" && !e.defaultPrevented) {
         setPicked(null);
-        setDrawer(false);
+        setReplacing(null);
+        setTool("select");
       } else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
         // One history for the text and the canvas; other fields keep their own.
         const el = e.target as HTMLElement;
-        if (el.closest("input, [role=dialog]") || document.querySelector("[data-marks]")) return;
+        if (el.closest("input, [role=dialog], [data-own-undo]") || document.querySelector("[data-marks]")) return;
         e.preventDefault();
         if (e.shiftKey || e.key.toLowerCase() === "y") redo();
         else undo();
@@ -313,9 +335,10 @@ function Studio() {
               ]
             : []),
           ...EXPORTS.map(([format, name]) => ({ id: format, group: "Export", name, icon: format === "copy" ? <Copy /> : <Download />, run: () => void onExport(format) })),
+          { id: "v-document", group: "View", name: "Document", icon: <BookOpen />, run: () => setView("document") },
           { id: "v-code", group: "View", name: "Code only", icon: <Code2 />, run: () => setView("code") },
-          { id: "v-split", group: "View", name: "Code and diagram", icon: <Columns2 />, run: () => setView("split") },
-          { id: "v-diagram", group: "View", name: "Diagram only", icon: <Network />, run: () => setView("diagram") },
+          { id: "v-split", group: "View", name: "Code and canvas", icon: <Columns2 />, run: () => setView("split") },
+          { id: "v-diagram", group: "View", name: "Canvas only", icon: <Network />, run: () => setView("diagram") },
           { id: "theme", group: "View", name: "Toggle dark theme", icon: <SunMoon />, run: onTheme },
           { id: "help", group: "Help", name: "Syntax and shortcuts", icon: <BookOpen />, run: () => setDialog("help") },
           ...(scene?.nodes ?? []).map((n) => ({
@@ -324,7 +347,7 @@ function Studio() {
             name: n.label,
             icon: <Network />,
             run: () => {
-              if (view === "code") setView("split");
+              if (view === "code" || view === "document") setView("split");
               choose({ kind: "node", id: n.id });
             },
           })),
@@ -334,9 +357,10 @@ function Studio() {
   return (
     <div className="flex h-dvh flex-col">
       <Header
-        onMenu={onMenu}
+        onMenu={() => setDrawer((v) => !v)}
         onSearch={() => setDialog("command")}
         onNew={() => create()}
+        onPage={() => create({ page: true })}
         onAnalyze={() => { setTarget({ page: false, repo: repoOf(space) }); setDialog("analyze"); }}
         onOpen={() => setDialog("open")}
         onCommit={save}
@@ -346,23 +370,25 @@ function Studio() {
         onExport={(f) => void onExport(f)}
       />
       {signedIn && space.link && <SyncBar key={space.id} space={space} text={text} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
-      <div className="relative flex min-h-0 flex-1 max-sm:flex-col">
-        <Sidebar open={drawer} onClose={() => setDrawer(false)} onSamples={() => create()} panels={{
-          workspaces: <WorkspaceList signedIn={signedIn} configured={!!me?.configured} onNew={(repo) => create({ repo })} onAddRepo={() => { setDrawer(false); setDialog("open"); }} onDone={() => setDrawer(false)} />,
-          services: <ServicePalette key={diagram.kind} kind={diagram.kind} hint={hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} used={diagram.nodes.flatMap((n) => n.icon ?? [])} />,
-          icons: <div className="min-h-0 flex-1 overflow-auto p-2"><MyIcons onPick={fromPalette} draggable={!phone} /></div>,
-        }} />
+      <div className="relative flex min-h-0 flex-1">
+        <FilesDrawer open={drawer} onClose={() => setDrawer(false)}>
+          <WorkspaceList signedIn={signedIn} configured={!!me?.configured} onNew={(repo) => create({ repo })} onAddRepo={() => { setDrawer(false); setDialog("open"); }} onDone={() => setDrawer(false)} />
+        </FilesDrawer>
+        {!phone && view !== "document" && view !== "code" && (
+          <ToolRail tool={tool} onTool={setTool} grouped={diagram.kind === "architecture" || diagram.kind === "flowchart"} off={looking} onAdd={() => adder.current?.()} panel={icons} onPanel={onPanel} onHelp={() => setDialog("help")} />
+        )}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageTabs onAdd={() => create({ page: true })} />
-        <Split
+        {view !== "document" && pagesIn(docs, space).length > 1 && <PageTabs onAdd={() => create({ page: true })} />}
+        {view === "document" ? <DocumentView key={space.id} space={space} palette={palette} onEdit={(page) => { select(page.id); setView("diagram"); }} /> : <Split
           editor={
             looking && review?.after !== undefined ? (
               <DiffView full before={review.before} after={review.after} />
             ) : (
             <div className="flex size-full flex-col">
-              <div role="group" aria-label="Edit as" className="flex shrink-0 gap-0.5 border-b bg-card p-1.5">
+              <div role="group" aria-label="Edit as" className="flex shrink-0 items-center gap-0.5 border-b bg-card p-1.5 pl-3">
+                <span className="mr-auto flex min-w-0 items-center gap-2 text-sm font-medium"><FileText className="size-4 shrink-0 text-muted-foreground" /> <span className="truncate">{space.link ? baseName(space.link.path) : space.name || "Untitled"}</span></span>
                 {([["components", "Components", LayoutList], ["code", "Code", Code2]] as const).map(([id, name, Icon]) => (
-                  <Button key={id} variant="ghost" size="sm" aria-pressed={writing === id} className={`flex-1 ${writing === id ? "bg-accent text-foreground" : "text-muted-foreground"}`} onClick={() => setUi({ writing: id })}>
+                  <Button key={id} variant="ghost" size="sm" aria-pressed={writing === id} className={`${writing === id ? "bg-accent text-foreground" : "text-muted-foreground"}`} onClick={() => setUi({ writing: id })}>
                     <Icon /> {name}
                     {id === "code" && problems.length > 0 && <span aria-label={`${problems.length} problems`} className="rounded-full bg-destructive/15 px-1.5 text-xs text-destructive">{problems.length}</span>}
                   </Button>
@@ -402,6 +428,9 @@ function Studio() {
                 contentRef={content}
                 direction={diagram.direction}
                 readOnly={looking}
+                tool={tool}
+                onTool={setTool}
+                adder={adder}
                 marks={looking && !before ? shown.marks : undefined}
                 onDirection={looking || diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
                 selection={selection}
@@ -439,8 +468,18 @@ function Studio() {
               </Canvas>
             )
           }
-        />
+        />}
         </div>
+        {icons && view !== "document" && view !== "code" && (
+          <IconsPanel
+            library={<ServicePalette key={diagram.kind} kind={diagram.kind} hint={replacing && replacing === selectedNode?.id ? `Click the new icon for ${selectedNode.label}.` : hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} used={diagram.nodes.flatMap((n) => n.icon ?? [])} />}
+            mine={<div className="min-h-0 flex-1 overflow-auto p-2"><MyIcons search onPick={fromPalette} draggable={!phone} /></div>}
+            selected={selectedNode}
+            replacing={!!replacing && replacing === selectedNode?.id}
+            onReplacing={(on) => setReplacing(on && selectedNode ? selectedNode.id : null)}
+            onClose={() => { setOver(false); setUi({ panel: null }); }}
+          />
+        )}
         {panel && (
           <AgentsPanel
             onClose={() => {

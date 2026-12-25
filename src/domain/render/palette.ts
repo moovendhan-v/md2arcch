@@ -8,14 +8,16 @@ export interface Palette {
   muted: string;
   edge: string;
   group: string;
+  /** Inside a decision without a colour of its own. */
+  decision: string;
   accent: string;
   /** Behind the white number of a step. */
   step: string;
 }
 
 export const PALETTES: Record<"light" | "dark", Palette> = {
-  light: { background: "#fafafb", grid: "#dddde3", node: "#ffffff", border: "#d9d9e0", shadow: "#18181b", text: "#18181b", muted: "#64646e", edge: "#8b8b96", group: "#f0f0f4", accent: "#4f46e5", step: "#4f46e5" },
-  dark: { background: "#0c0c10", grid: "#26262d", node: "#1a1a20", border: "#3a3a44", shadow: "#000000", text: "#fafafa", muted: "#a5a5b0", edge: "#83838f", group: "#15151a", accent: "#818cf8", step: "#6366f1" },
+  light: { background: "#ffffff", grid: "#dfe3ea", node: "#ffffff", border: "#c9d0dc", shadow: "#14213d", text: "#14213d", muted: "#52607a", edge: "#33415c", group: "#f7f9fc", decision: "#fffbea", accent: "#2563eb", step: "#2563eb" },
+  dark: { background: "#0b0d12", grid: "#232833", node: "#161a22", border: "#3a4252", shadow: "#000000", text: "#f3f5f9", muted: "#a3aec2", edge: "#9aa7bf", group: "#11151d", decision: "#25210f", accent: "#60a5fa", step: "#2563eb" },
 };
 
 /** Colours offered for nodes and groups. */
