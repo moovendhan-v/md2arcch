@@ -1,4 +1,4 @@
-import type { DiagramNode } from "@/domain/dsl/types";
+import type { DiagramEdge, DiagramNode } from "@/domain/dsl/types";
 import { isCustom } from "@/domain/icons/custom";
 import { CLOUD } from "@/domain/icons/registry";
 
@@ -17,6 +17,16 @@ export const isCard = (n: Pick<DiagramNode, "icon" | "shape" | "fields">) => !!n
 export const CARD_ICON = 44;
 
 export const groupHeader = (g: { label: string; icon?: string }) => textWidth(g.label, 13) + (g.icon ? 26 : 0) + 22;
+
+/** Height of the badge with a step's number; its width grows with the text. */
+export const BADGE = 20;
+export const badgeWidth = (step: string) => Math.max(BADGE, textWidth(step, 11) + 10);
+
+/** What is written on a connection: the number of its step, then the label. */
+export function edgeLabel(e: Pick<DiagramEdge, "label" | "step">): { width: number; height: number; badge: number } {
+  const badge = e.step ? badgeWidth(e.step) : 0;
+  return { badge, width: badge + (e.label ? textWidth(e.label, 12) + 12 : 0), height: e.step ? BADGE + 4 : 20 };
+}
 
 export function nodeSize(n: DiagramNode): { width: number; height: number } {
   if (n.fields) {

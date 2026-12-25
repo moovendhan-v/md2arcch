@@ -38,7 +38,7 @@ export function complete(source: string, caret: number, force = false): Completi
     else if (!key) options = items("attribute", ["icon", "shape", "color"], ": ");
   } else if (/^\s*diagram\s+$/.test(head)) options = items("value", KINDS);
   else if (/^\s*direction\s+$/.test(head)) options = items("value", ["right", "down"]);
-  else if (/(<->|-->|->)\s*$/.test(head) || /^\s*$/.test(head)) {
+  else if (/(<->|-->|->)\s*$/.test(head) || /^\s*(\d{1,3}[a-z]?[.)]\s+)?$/.test(head)) {
     // Inside an entity block a line is a column, not a node.
     if (/entity[^\n}]*\{[^}]*$/.test(source.slice(0, start))) return null;
     const { diagram } = parse(source.slice(0, caret - word.length) + source.slice(caret + rest.length));

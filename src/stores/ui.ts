@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type { Provider } from "@/data/services";
+import type { Library } from "@/data/services";
 
+export type Tab = "workspaces" | "services" | "icons";
 export type View = "code" | "split" | "diagram";
 
 interface Ui {
@@ -10,9 +11,11 @@ interface Ui {
   /** Editor width in split view, in percent. */
   split: number;
   sidebar: boolean;
-  tab: "services" | "diagrams";
-  /** The cloud whose services are listed. */
-  provider: Provider;
+  tab: Tab;
+  /** The library whose services are listed. */
+  provider: Library;
+  /** Repositories that are listed even while no workspace of theirs is open. */
+  repos: string[];
   /** The sample gallery was shown on the first visit. */
   welcomed: boolean;
   /** The canvas tips were read. */
@@ -21,7 +24,7 @@ interface Ui {
   setSplit(split: number): void;
   setSidebar(open: boolean): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "tab" | "provider" | "welcomed">>): void;
+  set(change: Partial<Pick<Ui, "tab" | "provider" | "welcomed" | "repos">>): void;
 }
 
 export const useUi = create<Ui>()(
@@ -32,6 +35,7 @@ export const useUi = create<Ui>()(
       sidebar: true,
       tab: "services",
       provider: "aws",
+      repos: [],
       welcomed: false,
       tipsSeen: false,
       setView: (view) => set({ view }),
@@ -40,6 +44,6 @@ export const useUi = create<Ui>()(
       hideTips: () => set({ tipsSeen: true }),
       set,
     }),
-    { name: "md2arch.ui", version: 1, skipHydration: true },
+    { name: "md2arch.ui", version: 2, migrate: (old) => ({ ...(old as Ui), tab: (old as { tab: string }).tab === "diagrams" ? "workspaces" : "services" }), skipHydration: true },
   ),
 );

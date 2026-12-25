@@ -1,4 +1,4 @@
-import { stripComment } from "@/domain/dsl/parse";
+import { stepAfter, stripComment } from "@/domain/dsl/parse";
 import type { DiagramKind, Shape } from "@/domain/dsl/types";
 import { scan, type Line } from "./scan";
 
@@ -168,14 +168,14 @@ export function nameNode(source: string, id: string, label: string): { source: s
   scan(lines.join("\n")).forEach((l, i) => {
     const own = l.kind === "edge" ? l.ids.includes(id) : "id" in l && l.id === id;
     if (!own) return;
-    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label) : write({ ...(l as Declared), id: next });
+    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label, l.step) : write({ ...(l as Declared), id: next });
     lines[i] = indentOf(lines[i]) + text + commentOf(lines[i]);
   });
   return { source: lines.join("\n"), id: next };
 }
 
-function writeEdge(chain: string[], arrows: string[], label?: string): string {
-  const text = chain.map((id, i) => (i ? `${arrows[i - 1]} ${id}` : id)).join(" ");
+export function writeEdge(chain: string[], arrows: string[], label?: string, step?: string): string {
+  const text = (step ? `${step}. ` : "") + chain.map((id, i) => (i ? `${arrows[i - 1]} ${id}` : id)).join(" ");
   if (!label) return text;
   return `${text} : ${/#/.test(label) ? `"${label}"` : label}`;
 }
@@ -186,7 +186,7 @@ function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolea
   let start = 0;
   for (let i = 0; i <= l.arrows.length; i++) {
     if (i < l.arrows.length && !gone(i)) continue;
-    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label));
+    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label, stepAfter(l.step, start)));
     start = i + 1;
   }
   return out;
@@ -263,6 +263,8 @@ export interface EdgeLook {
   label?: string;
   arrow?: "->" | "-->" | "<->";
   reverse?: boolean;
+  /** null removes it. */
+  step?: string | null;
   /** Lead it through this node. */
   via?: string;
 }
@@ -278,15 +280,15 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const at = index - seen;
     seen += l.arrows.length;
     if (at >= l.arrows.length) continue;
-    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label)] : [];
-    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label)] : [];
+    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label, l.step)] : [];
+    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1))] : [];
     const pair = l.ids.slice(at, at + 2);
     if (look?.reverse) pair.reverse();
     const arrow = look?.arrow ?? l.arrows[at];
     // The label stays on the first half.
     const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow])] : [];
     if (look?.via) pair[1] = look.via;
-    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined), ...rest] : [];
+    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined)), ...rest] : [];
     const text = [...before, ...own, ...after];
     const next = lines.toSpliced(i, 1, ...text.map((t, k) => indentOf(lines[i]) + t + (k === 0 ? commentOf(lines[i]) : ""))).join("\n");
     return keepNodes(source, next);

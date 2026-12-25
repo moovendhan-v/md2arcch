@@ -32,6 +32,8 @@ const ROLLBACK = [
   { op: "connect", from: "healthy", to: "rollback", label: "No" },
 ];
 
+const SHOP = { id: "shop", name: "Shop" };
+
 /** A stand-in for the md2arch tab: it holds the diagrams and decides about proposals. */
 class Tab {
   docs = new Map([["release", RELEASE]]);
@@ -45,7 +47,7 @@ class Tab {
     this.ws.on("close", (code) => (this.closed = code));
     await new Promise((ok, no) => this.ws.once("open", ok).once("error", no));
     this.send({ t: "hello", access, active: "release", docs: [...this.docs.keys()], icons: [{ icon: "custom:deploy", name: "Deploy" }] });
-    for (const [id, source] of this.docs) this.send({ t: "doc", doc: { id, name: id, source } });
+    for (const [id, source] of this.docs) this.send({ t: "doc", doc: { id, name: id, source, workspace: SHOP } });
     // The answer to the greeting shows that it has arrived.
     await vi.waitFor(() => expect(this.seen.length).toBeGreaterThan(0));
     return this;
@@ -72,7 +74,7 @@ class Tab {
     if (status === "applied") {
       const source = outcome(p, this.docs.get(p.doc));
       this.docs.set(p.doc, source);
-      this.send({ t: "doc", doc: { id: p.doc, name: p.name, source } });
+      this.send({ t: "doc", doc: { id: p.doc, name: p.name, source, workspace: SHOP } });
     }
     this.send({ t: "decide", id: p.id, status });
   }
@@ -134,7 +136,7 @@ describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, over) => {
   it("proposes a change, which leaves the diagram alone until it is accepted", async () => {
     const call = await over();
     const list = await call("list_diagrams");
-    expect(list.value).toMatchObject({ access: "propose", diagrams: [{ id: "release", open: true, kind: "flowchart" }] });
+    expect(list.value).toMatchObject({ access: "propose", workspaces: [{ id: "shop", name: "Shop", pages: [{ id: "release", open: true, kind: "flowchart" }] }] });
     const { version } = (await call("get_diagram")).value!;
     const r = await call("patch_diagram", { summary: "Add a rollback", edits: ROLLBACK, expected_version: version });
     expect(r.value).toMatchObject({ status: "pending", diagram: "release" });
@@ -173,6 +175,16 @@ describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, over) => {
 });
 
 describe("agents", () => {
+  it("adds a page to a workspace, and numbers a flow", async () => {
+    const call = await overMcp();
+    expect((await call("create_diagram", { name: "Data", source: "a -> b", workspace: "none", summary: "x" })).error).toContain("no workspace");
+    const page = await call("create_diagram", { name: "Data", source: "a -> b", workspace: "shop", summary: "Add the data page" });
+    expect(await tab.proposal(page.value!.proposal)).toMatchObject({ kind: "create", workspace: "shop" });
+    const steps = await call("patch_diagram", { summary: "Number the flow", edits: [{ op: "number_steps" }] });
+    const p = await tab.proposal(steps.value!.proposal);
+    expect(outcome(p, RELEASE)).toMatch(/^1\. /m);
+  });
+
   it("cannot be reached by other websites", async () => {
     const post = (headers: Record<string, string>) => fetch(`${base}/api/tools/list_diagrams`, { method: "POST", body: "{}", headers });
     expect((await post({})).status).toBe(200);

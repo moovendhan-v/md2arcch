@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { api } from "@/services/api";
-import { selectActive, useDocuments } from "@/stores/documents";
+import { selectSpace, useDocuments } from "@/stores/documents";
 import { ViewSwitch } from "./view-switch";
 
 interface Props {
@@ -30,12 +30,12 @@ export const EXPORTS: [ExportFormat, string][] = [
   ["png", "Download PNG"],
   ["svg", "Download SVG"],
   ["copy", "Copy image"],
-  ["source", "Download source (.arch)"],
+  ["source", "Download workspace (.md)"],
 ];
 
 export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onExport }: Props) {
-  const doc = useDocuments(selectActive);
-  const { rename } = useDocuments.getState();
+  const space = useDocuments(selectSpace);
+  const { renameSpace } = useDocuments.getState();
   const { resolvedTheme } = useTheme();
   const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -55,10 +55,11 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
       </strong>
       <span aria-hidden className="h-5 w-px bg-border max-sm:hidden" />
       <Input
-        aria-label="Document name"
+        aria-label="Workspace name"
+        title="The name of this workspace"
         className="h-8 min-w-0 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input md:max-w-56"
-        value={doc.name}
-        onChange={(e) => rename(doc.id, e.target.value)}
+        value={space.name}
+        onChange={(e) => renameSpace(space.id, e.target.value)}
       />
 
       <ViewSwitch className="max-md:order-last max-md:w-full md:mx-auto" />
@@ -73,11 +74,11 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
           {waiting === 0 && <span aria-label="on" className="size-1.5 rounded-full bg-emerald-500" />}
           {!!waiting && <span aria-label={`${waiting} waiting`} className="min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground">{waiting}</span>}
         </Button>
-        <Button size="sm" aria-label="New diagram" onClick={onNew}><Plus /> <span className="max-sm:hidden">New</span></Button>
+        <Button size="sm" aria-label="New workspace" onClick={onNew}><Plus /> <span className="max-sm:hidden">New</span></Button>
         {user && (
           <>
             <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onOpen}><FolderGit2 /> Open</Button>
-            <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onCommit}><GitCommitHorizontal /> Commit</Button>
+            <Button variant="outline" size="sm" className="max-lg:hidden" title="Save to GitHub (Ctrl+S)" onClick={onCommit}><GitCommitHorizontal /> Save</Button>
           </>
         )}
         <DropdownMenu>
@@ -109,7 +110,7 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
             <DropdownMenuItem className="max-sm:hidden" onSelect={onAgents}><Plug /> Agents{waiting ? ` (${waiting} waiting)` : ""}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onAnalyze}><Sparkles /> From repository</DropdownMenuItem>
             {user && <DropdownMenuItem onSelect={onOpen}><FolderGit2 /> Open from GitHub</DropdownMenuItem>}
-            {user && <DropdownMenuItem onSelect={onCommit}><GitCommitHorizontal /> Commit</DropdownMenuItem>}
+            {user && <DropdownMenuItem onSelect={onCommit}><GitCommitHorizontal /> Save to GitHub</DropdownMenuItem>}
             <DropdownMenuSeparator />
             {EXPORTS.map(([format, name]) => (
               <DropdownMenuItem key={format} onSelect={() => onExport(format)}><Download /> {name}</DropdownMenuItem>

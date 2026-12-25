@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { api, ApiError } from "@/services/api";
-import { useDocuments, type Doc } from "@/stores/documents";
+import { sameText, useDocuments, type Space } from "@/stores/documents";
 
 export type SyncState =
   | { status: "none" | "current" }
@@ -11,9 +11,9 @@ export type SyncState =
   | { status: "missing" }
   | { status: "error"; message: string };
 
-/** Compare a linked document with its file on GitHub, and follow its pull request. */
-export function useSync(doc: Doc, signedIn: boolean) {
-  const link = doc.link;
+/** Compare a workspace, as the text of its file, with that file on GitHub, and follow its pull request. */
+export function useSync(space: Space, text: string, signedIn: boolean) {
+  const link = space.link;
   const enabled = signedIn && !!link;
   const remote = useQuery({
     queryKey: ["remote", link?.repo, link?.branch, link?.path],
@@ -35,15 +35,15 @@ export function useSync(doc: Doc, signedIn: boolean) {
     // Cached data from an earlier visit may be old; wait until it has been read again.
     else if (file && remote.isFetchedAfterMount) {
       if (file.sha === link.sha) state = { status: "current" };
-      else state = { status: doc.source === link.saved ? "behind" : "diverged", ...file };
+      else state = { status: sameText(link.path, text, link.saved) ? "behind" : "diverged", ...file };
     }
   }
 
   // Both sides ended up with the same text: nothing to decide.
-  const identical = (state.status === "behind" || state.status === "diverged") && state.content === doc.source;
+  const identical = (state.status === "behind" || state.status === "diverged") && sameText(link!.path, state.content, text);
   useEffect(() => {
-    if (identical && file && link) useDocuments.getState().link(doc.id, { ...link, sha: file.sha, saved: file.content });
-  }, [identical, file, link, doc.id]);
+    if (identical && file && link) useDocuments.getState().link(space.id, { ...link, sha: file.sha, saved: file.content });
+  }, [identical, file, link, space.id]);
 
   return { state: identical ? ({ status: "current" } as const) : state, pull: link?.pull ? pull.data : undefined, refresh: () => void Promise.all([remote.refetch(), link?.pull && pull.refetch()]) };
 }

@@ -40,7 +40,7 @@ export const api = {
   repos: () => call<Repo[]>("/api/github/repos"),
   diagrams: (repo: string, branch: string) => call<string[]>(`/api/github/tree?${q({ repo, branch })}`),
   file: (repo: string, path: string, branch: string) => call<{ sha: string; content: string }>(`/api/github/file?${q({ repo, path, branch })}`),
-  commit: (input: { repo: string; branch: string; base?: string; path: string; message: string; content: string; svg?: string; icons?: { name: string; svg: string }[]; sha?: string }) =>
+  commit: (input: { repo: string; branch: string; base?: string; path: string; message: string; content: string; pictures?: { path: string; svg: string }[]; icons?: { name: string; svg: string }[]; sha?: string }) =>
     call<{ sha: string; url: string; pull?: { number: number; url: string }; pullError?: string }>("/api/github/commit", input),
   pull: (repo: string, number: number) => call<PullState>(`/api/github/pull?${q({ repo, number: String(number) })}`),
   analyze: (input: { repo: string; kind: Analysis }) => call<AnalysisResult>("/api/analyze", input),

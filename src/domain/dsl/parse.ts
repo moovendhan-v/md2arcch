@@ -16,6 +16,17 @@ export function stripComment(line: string): string {
   return line;
 }
 
+export const STEP = /^\d{1,3}[a-z]?$/;
+
+/** The number in front of a connection: `3a. api -> db`. */
+export function takeStep(line: string): { step?: string; rest: string } {
+  const m = /^(\d{1,3}[a-z]?)[.)]\s+/i.exec(line);
+  return m ? { step: m[1].toLowerCase(), rest: line.slice(m[0].length) } : { rest: line };
+}
+
+/** Along a chain each connection is the next step: 3a, then 4a. */
+export const stepAfter = (step: string | undefined, by = 1) => step?.replace(/\d+/, (n) => String(Number(n) + by));
+
 function parseAttrs(raw: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
   for (const part of (raw ?? "").split(",")) {
@@ -106,16 +117,17 @@ export function parse(source: string): ParseResult {
     }
 
     if (ARROW_SPLIT.test(line.replace(/"[^"]*"/g, '""'))) {
-      const colon = line.indexOf(":");
-      const chain = colon < 0 ? line : line.slice(0, colon);
-      const label = colon < 0 ? undefined : line.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
+      const { step, rest } = takeStep(line);
+      const colon = rest.indexOf(":");
+      const chain = colon < 0 ? rest : rest.slice(0, colon);
+      const label = colon < 0 ? undefined : rest.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
       const parts = chain.trim().split(ARROW_SPLIT);
       const ids = parts.filter((_, i) => i % 2 === 0);
       if (ids.length < 2 || ids.some((id) => !new RegExp(`^${ID}$`).test(id))) return report("Expected: from -> to : label");
       for (const id of ids) if (!groupIds.has(id)) ensure(id);
       for (let i = 0; i + 1 < ids.length; i++) {
         const arrow = parts[i * 2 + 1];
-        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->" });
+        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->", ...(step && { step: stepAfter(step, i) }) });
       }
       return;
     }

@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowDown, ArrowRight, Maximize, Minus, Plus, Redo2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, ListOrdered, Maximize, Minus, Play, Plus, Redo2, RefreshCw, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { DiagramKind, Direction } from "@/domain/dsl/types";
 import type { Place } from "@/domain/editor/node-edit";
 import type { Box, Point, Scene } from "@/domain/layout/types";
@@ -81,6 +82,14 @@ function middle(points: Point[]): Point {
   return points[0];
 }
 
+/** The box around all of these. */
+function bounds(list: Box[]): Box | null {
+  if (!list.length) return null;
+  const x = Math.min(...list.map((n) => n.x));
+  const y = Math.min(...list.map((n) => n.y));
+  return { x, y, width: Math.max(...list.map((n) => n.x + n.width)) - x, height: Math.max(...list.map((n) => n.y + n.height)) - y };
+}
+
 function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom: number; onDone(label: string | null): void }) {
   const [text, setText] = useState(value);
   const done = useRef(false);
@@ -118,7 +127,7 @@ function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom
 export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, marks, children }: Props) {
   const scene = useTween(target);
   const mine = useMine();
-  const { svg, view, fit, pan, zoom, reveal } = useView(target);
+  const { svg, view, fit, focus, pan, zoom, reveal } = useView(target);
   const [hovered, setHovered] = useState<string | null>(null);
   const [wire, setWire] = useState<(Point & { from: string; over: string | null }) | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -127,6 +136,21 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   const [sweep, setSweep] = useState<{ a: Point; b: Point } | null>(null);
   /** Where a service dragged from the palette would go. */
   const [landing, setLanding] = useState<Selection | null>(null);
+  /** Which step is being shown, while going through them. */
+  const [walk, setWalk] = useState<number | null>(null);
+  const numbers = [...new Set(target.edges.flatMap((e) => (e.step ? [parseInt(e.step, 10)] : [])))].sort((a, b) => a - b);
+  const walking = walk !== null && numbers.length ? Math.min(walk, numbers.length - 1) : null;
+  const stepsAt = (test: (n: number) => boolean) => target.edges.flatMap((e, i) => (e.step && test(parseInt(e.step, 10)) ? [i] : []));
+  const now = walking === null ? [] : stepsAt((n) => n === numbers[walking]);
+  /** Show a step up close; null ends it and shows everything again. */
+  const show = (at: number | null) => {
+    setWalk(at);
+    if (at === null) return fit();
+    const ids = stepsAt((n) => n === numbers[at]).flatMap((i) => [target.edges[i].from, target.edges[i].to]);
+    const around = bounds([...target.nodes, ...target.groups].filter((n) => ids.includes(n.id)));
+    if (around) focus(around);
+  };
+  const go = (by: number) => show(Math.max(0, Math.min(numbers.length - 1, (walking ?? 0) + by)));
   const pointers = useRef(new Map<number, Point>());
   const drag = useRef<Drag | null>(null);
 
@@ -207,6 +231,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
 
   const keys = (e: React.KeyboardEvent) => {
     const key = e.key.toLowerCase();
+    if (walking !== null && (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "Escape")) {
+      if (e.key === "Escape") show(null);
+      else go(e.key === "ArrowLeft" ? -1 : 1);
+      return e.preventDefault();
+    }
     if (readOnly) return;
     const node = selection?.kind === "node" ? scene.nodes.find((n) => n.id === selection.id) : undefined;
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -245,11 +274,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
       return chosen && e ? spot(middle(e.points)) : null;
     }
     if (selection.kind === "many") {
-      const all = scene.nodes.filter((n) => selection.ids.includes(n.id));
-      if (!all.length) return null;
-      const x = Math.min(...all.map((n) => n.x));
-      const y = Math.min(...all.map((n) => n.y));
-      return { x, y, width: Math.max(...all.map((n) => n.x + n.width)) - x, height: Math.max(...all.map((n) => n.y + n.height)) - y };
+      return bounds(scene.nodes.filter((n) => selection.ids.includes(n.id)));
     }
     return (selection.kind === "node" ? scene.nodes : scene.groups).find((n) => n.id === selection.id) ?? null;
   })();
@@ -402,7 +427,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           else ask(toScreen(spot(at)), { group: groupUnder(at) ?? undefined });
         }}
       >
-        <style>{focusStyle(scene, palette, wire || (selection && !(selection.kind === "node" && selection.quiet)) || carry || landing ? null : hovered, landing ?? selection)}</style>
+        <style>{focusStyle(scene, palette, wire || (selection && !(selection.kind === "node" && selection.quiet)) || carry || landing ? null : hovered, landing ?? selection, walking === null ? undefined : { now, done: stepsAt((n) => n < numbers[walking]) })}</style>
         {carry && <style>{`[data-canvas] :is([data-node], [data-group])[data-${scene.nodes.some((n) => n.id === carry.id) ? "node" : "group"}=${JSON.stringify(carry.id)}] { transform: translate(${carry.dx}px, ${carry.dy}px); opacity: 0.75 }`}</style>}
         <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
           <circle cx="1" cy="1" r="1" fill={palette.grid} />
@@ -411,7 +436,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           <path d="M 1 1 L 9 5 L 1 9 z" fill={palette.accent} stroke={palette.accent} strokeLinejoin="round" />
         </marker>
         <rect width="100%" height="100%" fill="url(#dots)" />
-        <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
+        <g transform={`translate(${view.x} ${view.y}) scale(${view.z})`} style={{ "--step": Math.min(1.9, Math.max(1, 0.85 / view.z)) } as React.CSSProperties}>
           <g ref={contentRef}>
             <DiagramScene scene={scene} palette={palette} />
           </g>
@@ -485,6 +510,19 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         </Anchored>
       )}
       {!readOnly && <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>}
+      {walking !== null && (
+        <div role="group" aria-label="Steps" className="absolute top-3 left-1/2 z-10 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1 text-sm shadow-lg max-sm:top-14">
+          <Button variant="ghost" size="icon-sm" aria-label="Previous step" disabled={walking === 0} onClick={() => go(-1)}><ChevronLeft /></Button>
+          <div aria-live="polite" className="min-w-0 px-1 text-center">
+            <p className="text-xs text-muted-foreground">Step {walking + 1} of {numbers.length}</p>
+            <p className="max-w-80 truncate font-medium">
+              {now.map((i) => target.edges[i]).map((e) => `${e.step} ${e.label ?? `${[...target.nodes, ...target.groups].find((n) => n.id === e.from)?.label} → ${[...target.nodes, ...target.groups].find((n) => n.id === e.to)?.label}`}`).join(" · ")}
+            </p>
+          </div>
+          <Button variant="ghost" size="icon-sm" aria-label="Next step" disabled={walking === numbers.length - 1} onClick={() => go(1)}><ChevronRight /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Close the steps" onClick={() => show(null)}><X /></Button>
+        </div>
+      )}
       {named && naming && (
         <NameInput
           key={naming}
@@ -501,6 +539,41 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
       <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-lg">
         <Button variant="ghost" size="icon-sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.undo} onClick={history.undo}><Undo2 /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!history.redo} onClick={history.redo}><Redo2 /></Button>
+        {kind !== "erd" && target.edges.length > 0 && (!readOnly || numbers.length > 0) && (
+          <>
+            <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+            {numbers.length ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Steps" title="Steps" className="text-primary"><ListOrdered /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  side="top"
+                  className="w-auto"
+                  // To the diagram, where the arrow keys go through the steps.
+                  onCloseAutoFocus={(e) => {
+                    e.preventDefault();
+                    svg.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      onSelect(null);
+                      show(0);
+                    }}
+                  >
+                    <Play /> Go through the steps
+                  </DropdownMenuItem>
+                  {!readOnly && <DropdownMenuItem onSelect={() => actions.number()}><RefreshCw /> Number again</DropdownMenuItem>}
+                  {!readOnly && <DropdownMenuItem onSelect={() => actions.number(true)}><X /> Remove the numbers</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button variant="ghost" size="icon-sm" aria-label="Number the steps" title="Number the steps: 1, 2, 3a, 3b" onClick={() => actions.number()}><ListOrdered /></Button>
+            )}
+          </>
+        )}
         <span aria-hidden className="mx-1 h-5 w-px bg-border" />
         <Button variant="ghost" size="icon-sm" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1 / 1.25)}><Minus /></Button>
         <span className="w-10 text-center text-xs tabular-nums text-muted-foreground">{Math.round(view.z * 100)}%</span>

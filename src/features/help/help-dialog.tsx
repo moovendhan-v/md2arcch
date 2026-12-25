@@ -7,12 +7,14 @@ const SYNTAX: [name: string, code: string][] = [
   ["A node", 'api "API" [icon: nodejs]'],
   ["Shapes", "db [shape: cylinder]   # box, pill, diamond"],
   ["Connections", "a -> b : label\na --> b   # dashed\na <-> b   # both ways"],
+  ["Steps", "1. users -> api\n2. api -> orders\n3a. orders -> db\n3b. orders -> queue"],
   ["A group", 'group cloud "Cloud" [color: #6366f1] {\n  api\n}'],
   ["A table", "entity users {\n  id uuid pk\n}"],
 ];
 
 const KEYS: [keys: string, does: string][] = [
   ["Ctrl / ⌘ K", "Search commands and diagrams"],
+  ["Ctrl / ⌘ S", "Save the workspace to GitHub"],
   ["Ctrl Space", "Suggestions in the editor"],
   ["Scroll or pinch", "Zoom the diagram"],
   ["Drag", "Move the diagram"],

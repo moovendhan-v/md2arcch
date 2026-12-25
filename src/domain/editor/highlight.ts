@@ -1,6 +1,6 @@
 import { stripComment } from "@/domain/dsl/parse";
 
-export type TokenType = "plain" | "keyword" | "string" | "arrow" | "attr" | "value" | "comment" | "punct" | "label";
+export type TokenType = "plain" | "keyword" | "string" | "arrow" | "attr" | "value" | "comment" | "punct" | "label" | "step";
 export interface Token {
   type: TokenType;
   text: string;
@@ -18,7 +18,10 @@ export function highlightLine(line: string): Token[] {
   let seenArrow = false;
   let first = true;
 
-  for (const m of code.matchAll(PART)) {
+  // The number of a connection.
+  const step = /^\s*\d{1,3}[a-z]?[.)](?=\s)/i.exec(code)?.[0] ?? "";
+  push("step", step);
+  for (const m of code.slice(step.length).matchAll(PART)) {
     const [text, str, arrow, bracket, word, colon] = m;
     if (!text) continue;
     if (str) push("string", str);
@@ -32,12 +35,12 @@ export function highlightLine(line: string): Token[] {
     } else if (colon) {
       push("punct", colon);
       if (seenArrow && !attrs) {
-        push("label", code.slice(m.index + 1));
+        push("label", code.slice(step.length + m.index + 1));
         break;
       }
       value = attrs;
     } else if (word) {
-      const keyword = first && /^(diagram|title|direction|group|entity)$/.test(word) && /^\s+[^\s<-]/.test(code.slice(m.index + word.length));
+      const keyword = first && /^(diagram|title|direction|group|entity)$/.test(word) && /^\s+[^\s<-]/.test(code.slice(step.length + m.index + word.length));
       push(keyword ? "keyword" : attrs ? (value ? "value" : "attr") : "plain", word);
     } else {
       if (text === ",") value = false;

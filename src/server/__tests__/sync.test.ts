@@ -69,7 +69,7 @@ const run = (input: Partial<Parameters<typeof commitDiagram>[1]> & { content: st
 describe("commitDiagram", () => {
   it("opens a pull request from a new branch with the diagram and picture in one commit", async () => {
     const gh = fakeGitHub({ "d/a.arch": "a -> b\n" });
-    const r = await run({ branch: "md2arch/x", base: "main", content: "a -> c\n", svg: "<svg/>", sha: blobSha("a -> b\n") });
+    const r = await run({ branch: "md2arch/x", base: "main", content: "a -> c\n", pictures: [{ path: "d/a.svg", content: "<svg/>" }], sha: blobSha("a -> b\n") });
     expect(r).toMatchObject({ sha: blobSha("a -> c\n"), pull: { number: 1 } });
     expect(gh.files("md2arch/x")).toEqual({ "d/a.arch": "a -> c\n", "d/a.svg": "<svg/>" });
     expect(gh.files("main")).toEqual({ "d/a.arch": "a -> b\n" });

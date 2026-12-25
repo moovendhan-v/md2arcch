@@ -6,10 +6,12 @@ export const PROVIDERS = [
   ["azure", "Azure"],
   ["gcp", "Google Cloud"],
   ["k8s", "Kubernetes"],
-  ["general", "General"],
+  ["general", "Tools and logos"],
   ["mine", "My icons"],
 ] as const;
 export type Provider = (typeof PROVIDERS)[number][0];
+/** What the palette can list. */
+export type Library = Provider | "all";
 
 /** Something that can be placed on a diagram. */
 export interface Service {

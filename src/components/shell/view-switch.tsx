@@ -4,9 +4,9 @@ import { Code2, Columns2, Network } from "lucide-react";
 import { useUi, type View } from "@/stores/ui";
 
 const VIEWS: { id: View; name: string; Icon: typeof Code2 }[] = [
-  { id: "code", name: "Code", Icon: Code2 },
-  { id: "split", name: "Split", Icon: Columns2 },
   { id: "diagram", name: "Diagram", Icon: Network },
+  { id: "split", name: "Split", Icon: Columns2 },
+  { id: "code", name: "Code", Icon: Code2 },
 ];
 
 export function ViewSwitch({ className = "" }: { className?: string }) {

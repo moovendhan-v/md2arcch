@@ -37,13 +37,13 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   }
 }
 
-users -> dns
-users -> cdn : HTTPS
-cdn -> assets
-cdn -> alb
-alb -> app
-app -> cache
-app -> db
+1. users -> dns
+2. users -> cdn : HTTPS
+3a. cdn -> assets
+3b. cdn -> alb
+4. alb -> app
+5a. app -> cache
+5b. app -> db
 `,
   },
   {
@@ -67,13 +67,13 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   ses "SES" [icon: aws-ses]
 }
 
-app -> api : HTTPS
-api -> auth : verify
-api -> orders
-orders -> table
-orders --> events : order.created
-events --> mailer
-mailer -> ses
+1. app -> api : HTTPS
+2a. api -> auth : verify
+2b. api -> orders
+3a. orders -> table
+3b. orders --> events : order.created
+4. events --> mailer
+5. mailer -> ses
 `,
   },
   {
@@ -104,13 +104,13 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   }
 }
 
-users -> waf : HTTPS
-waf -> alb
-alb -> api
-api -> db
-api --> jobs : enqueue
-jobs --> worker
-worker -> db
+1. users -> waf : HTTPS
+2. waf -> alb
+3. alb -> api
+4a. api -> db
+4b. api --> jobs : enqueue
+5. jobs --> worker
+6. worker -> db
 registry --> api : image
 worker --> logs
 `,
@@ -141,14 +141,14 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   events "MSK" [icon: aws-msk]
 }
 
-users -> alb : HTTPS
-alb -> ingress
-ingress -> web
-web -> orders
-web -> catalog
-orders -> db
-orders --> events : order.placed
-catalog -> search
+1. users -> alb : HTTPS
+2. alb -> ingress
+3. ingress -> web
+4a. web -> orders
+4b. web -> catalog
+5a. orders -> db
+5b. orders --> events : order.placed
+5c. catalog -> search
 `,
   },
   {
@@ -173,15 +173,15 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
 }
 email "Email" [icon: mail]
 
-orders --> bus : order.placed
-payments --> bus : payment.failed
-bus --> stock
-bus --> notify
-bus --> flow
-stock --> stockfn
-stockfn -> table
-stockfn --> failed : after 3 tries
-notify -> email
+1a. orders --> bus : order.placed
+1b. payments --> bus : payment.failed
+2a. bus --> stock
+2b. bus --> notify
+2c. bus --> flow
+3a. stock --> stockfn
+4a. stockfn -> table
+4b. stockfn --> failed : after 3 tries
+3b. notify -> email
 `,
   },
   {
@@ -242,13 +242,13 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   }
 }
 
-user -> api : question
-api -> chat
-chat -> history
-chat -> vectors : find passages
-chat -> model : prompt
-docs --> index : on upload
-index -> vectors
+1. user -> api : question
+2. api -> chat
+3. chat -> history
+4. chat -> vectors : find passages
+5. chat -> model : prompt
+6. docs --> index : on upload
+7. index -> vectors
 `,
   },
   {
@@ -354,14 +354,14 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
   alerts "Alerts" [icon: aws-sns]
 }
 
-shop -> api : POST /orders
-api -> flow : start
-flow -> pay
-flow -> stock
-flow -> ship
-pay -> stripe
-stock -> orders
-ship -> orders
+1. shop -> api : POST /orders
+2. api -> flow : start
+3a. flow -> pay
+3b. flow -> stock
+3c. flow -> ship
+4a. pay -> stripe
+4b. stock -> orders
+4c. ship -> orders
 flow --> failed : on failure
 failed --> alerts
 `,
@@ -429,11 +429,11 @@ group azure "Azure" [icon: cloud, color: #0078d4] {
   insights "Application Insights" [icon: azure-app-insights]
 }
 
-users -> door : HTTPS
-door -> files : static files
-door -> app
-app -> cache
-app -> db
+1. users -> door : HTTPS
+2a. door -> files : static files
+2b. door -> app
+3a. app -> cache
+3b. app -> db
 app -> vault : secrets
 app --> insights
 `,
@@ -464,14 +464,14 @@ group azure "Azure" [icon: cloud, color: #0078d4] {
   sql "SQL Database" [icon: azure-sql-database]
 }
 
-clients -> apim : HTTPS
-apim -> gateway
-gateway -> orders
-gateway -> billing
-orders -> cosmos
-orders --> bus : order.placed
-bus --> billing
-billing -> sql
+1. clients -> apim : HTTPS
+2. apim -> gateway
+3a. gateway -> orders
+3b. gateway -> billing
+4a. orders -> cosmos
+4b. orders --> bus : order.placed
+5. bus --> billing
+4c. billing -> sql
 registry --> orders : image
 `,
   },
@@ -496,11 +496,11 @@ group azure "Azure" [icon: cloud, color: #0078d4] {
 }
 ops "On call" [icon: users]
 
-devices --> hubs : telemetry
-hubs --> fn
-hubs --> archive : capture
-fn -> cosmos
-fn --> alerts : too hot
+1. devices --> hubs : telemetry
+2a. hubs --> fn
+2b. hubs --> archive : capture
+3a. fn -> cosmos
+3b. fn --> alerts : too hot
 fn --> monitor
 alerts -> ops
 `,
@@ -530,16 +530,16 @@ group azure "Azure" [icon: cloud, color: #0078d4] {
   vault "Key Vault" [icon: azure-key-vault]
 }
 
-users -> web
-web -> apim
-apim -> chat
-chat -> vectors : search
-chat -> llm : prompt
+1. users -> web
+2. web -> apim
+3. apim -> chat
+4. chat -> vectors : search
+5. chat -> llm : prompt
 chat -> vault : secrets
-docs --> events : new file
-events --> index
-index -> llm : embed
-index -> vectors
+6. docs --> events : new file
+7. events --> index
+8a. index -> llm : embed
+8b. index -> vectors
 `,
   },
   {
@@ -603,14 +603,14 @@ group gcp "Google Cloud" [icon: cloud, color: #4285f4] {
   worker "Worker" [icon: gcp-cloud-run]
 }
 
-users -> lb : HTTPS
-lb -> assets
-lb -> web
-web -> api
-api -> db
-api --> topic : publish
-topic --> worker
-worker -> db
+1. users -> lb : HTTPS
+2a. lb -> assets
+2b. lb -> web
+3. web -> api
+4a. api -> db
+4b. api --> topic : publish
+5. topic --> worker
+6. worker -> db
 `,
   },
   {
@@ -633,13 +633,13 @@ group gcp "Google Cloud" [icon: cloud, color: #4285f4] {
   api "Predictions API" [icon: gcp-cloud-run]
 }
 
-apps --> topic : events
-topic --> flow
-flow -> lake
-flow -> warehouse
-warehouse -> model : train
-model -> api
-api -> apps
+1. apps --> topic : events
+2. topic --> flow
+3a. flow -> lake
+3b. flow -> warehouse
+4. warehouse -> model : train
+5. model -> api
+6. api -> apps
 `,
   },
   {
@@ -667,13 +667,13 @@ group gcp "Google Cloud" [icon: gcp, color: #4285f4] {
   ops "Observability" [icon: gcp-observability]
 }
 
-users -> lb
-lb -> web
-web -> catalog
-web -> orders
-catalog -> media
-catalog -> sql
-orders -> sql
+1. users -> lb
+2. lb -> web
+3a. web -> catalog
+3b. web -> orders
+4a. catalog -> media
+4b. catalog -> sql
+4c. orders -> sql
 repo -> registry : push image
 registry --> cluster : deploy
 cluster --> ops : logs, metrics
@@ -704,14 +704,14 @@ group gcp "Google Cloud" [icon: gcp, color: #4285f4] {
   }
 }
 
-sources --> raw : daily export
-raw -> warehouse
-warehouse -> train : features
-train -> models
-models --> endpoint : deploy
-client -> api
-api -> endpoint
-api --> warehouse : feedback
+1. sources --> raw : daily export
+2. raw -> warehouse
+3. warehouse -> train : features
+4. train -> models
+5. models --> endpoint : deploy
+6. client -> api
+7a. api -> endpoint
+7b. api --> warehouse : feedback
 `,
   },
   {

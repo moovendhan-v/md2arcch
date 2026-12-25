@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { Service } from "@/data/services";
 import type { DiagramKind, Shape } from "@/domain/dsl/types";
 import { isCard } from "@/domain/layout/size";
+import { isStep } from "@/domain/editor/steps";
 import type { EdgeLook, Look, Place } from "@/domain/editor/node-edit";
 import type { Box, Scene } from "@/domain/layout/types";
 import { SWATCHES } from "@/domain/render/palette";
@@ -30,6 +31,8 @@ export interface CanvasActions {
   edge(index: number, look: EdgeLook): void;
   /** Deleting a group keeps what is in it, unless `deep`. */
   remove(selection: Selection, deep?: boolean): void;
+  /** Number the connections in the order of the flow, or take the numbers away. */
+  number(clear?: boolean): void;
   showCode(selection: Selection): void;
 }
 
@@ -120,6 +123,32 @@ function EdgeLabel({ value, onSave }: { value: string; onSave(v: string): void }
   );
 }
 
+/** The number of a step: 1, 2, 3a. Empty takes it away. */
+function StepInput({ value, onSave }: { value: string; onSave(v: string | null): void }) {
+  const [text, setText] = useState(value);
+  const typed = text.trim().toLowerCase().replace(/[.)]$/, "");
+  const bad = !!typed && !isStep(typed);
+  return (
+    <input
+      aria-label="Step number"
+      title="Step number, such as 1, 2, 3a or 3b"
+      placeholder="#"
+      aria-invalid={bad}
+      className={`h-7 min-w-0 shrink-0 rounded-full text-center text-base font-semibold outline-none focus:ring-2 focus:ring-ring aria-invalid:ring-2 aria-invalid:ring-destructive sm:text-xs ${value ? "w-9 bg-primary text-primary-foreground" : "w-8 border border-dashed bg-transparent"}`}
+      value={text}
+      maxLength={5}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => (bad ? setText(value) : typed !== value && onSave(typed || null))}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") setText(value);
+      }}
+    />
+  );
+}
+
 interface Props {
   scene: Scene;
   kind: DiagramKind;
@@ -174,6 +203,7 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename, o
     const set = (look: EdgeLook) => actions.edge(selection.index, look);
     return (
       <Anchored box={box} label="Connection">
+        {kind !== "erd" && <StepInput key={`${selection.index}:${e.step}`} value={e.step ?? ""} onSave={(step) => set({ step })} />}
         <EdgeLabel key={`${selection.index}:${e.label}`} value={e.label ?? ""} onSave={(label) => set({ label })} />
         {kind !== "sequence" && kind !== "erd" && <Tool name="Insert a service here" onClick={() => onAsk("between")}><Plus /></Tool>}
         <Divider />

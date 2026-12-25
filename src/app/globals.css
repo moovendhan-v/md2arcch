@@ -125,3 +125,13 @@
     @apply bg-background font-sans text-foreground antialiased;
   }
 }
+
+/* Step numbers stay readable when the diagram is zoomed out. Beside a label they grow away from it. */
+[data-canvas] [data-step] {
+  transform: scale(var(--step, 1));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+[data-canvas] [data-step="label"] {
+  transform-origin: right;
+}

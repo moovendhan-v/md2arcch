@@ -36,6 +36,6 @@ export function write(d: Diagram): string {
   level(undefined, "");
 
   if (d.edges.length) out.push("");
-  for (const e of d.edges) out.push(`${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}`);
+  for (const e of d.edges) out.push(`${e.step ? `${e.step}. ` : ""}${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}`);
   return out.join("\n") + "\n";
 }
