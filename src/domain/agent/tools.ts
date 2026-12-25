@@ -81,6 +81,7 @@ export const TOOLS = {
 
 export type ToolName = keyof typeof TOOLS;
 export type Input<T extends ToolName> = z.infer<(typeof TOOLS)[T]["input"]>;
+export const TOOL_NAMES = Object.keys(TOOLS) as ToolName[];
 export const isTool = (name: string): name is ToolName => Object.hasOwn(TOOLS, name);
 
 export const inputSchema = (name: ToolName) => {

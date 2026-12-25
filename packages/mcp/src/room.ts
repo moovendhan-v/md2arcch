@@ -9,18 +9,9 @@ import { TOOLS, type Input, type ToolName } from "@/domain/agent/tools";
 import { parse } from "@/domain/dsl/parse";
 import { ICON_NAMES } from "@/domain/icons/registry";
 
-/** Where a room keeps its state and how it reaches the browser. */
-export interface Host {
-  get<T>(key: string): T | undefined;
-  put(key: string, value: unknown): void;
-  delete(key: string): void;
-  list<T>(prefix: string): T[];
-  /** False when no tab is connected. */
-  send(message: ToBrowser): boolean;
-}
-
 export type Result = { ok: true; value: unknown } | { ok: false; error: string };
 
+/** What an md2arch tab said about itself. */
 interface Meta {
   access: Access;
   active: string;
@@ -33,44 +24,52 @@ const MAX_KEPT = 50;
 const KNOWN = new Set(ICON_NAMES);
 
 /**
- * One user's shared workspace: a copy of the diagrams in their browser and what agents propose.
+ * The shared workspace: a copy of the diagrams in the user's browser and what agents propose.
  * Proposals are only ever applied by the browser, which holds the real diagrams.
  */
 export class Room {
+  private meta?: Meta;
+  private docs = new Map<string, SharedDoc>();
+  private all = new Map<string, Proposal>();
+  private activity: Activity | null = null;
   private waiting = new Map<string, (value: unknown) => void>();
 
   constructor(
-    private host: Host,
+    /** False when no tab is connected. */
+    private send: (message: ToBrowser) => boolean,
     private patience = 15_000,
   ) {}
 
-  private get meta() {
-    return this.host.get<Meta>("meta");
-  }
   exists = () => !!this.meta;
+
+  /** The user turned agents off. */
+  forget() {
+    this.meta = undefined;
+    this.docs.clear();
+    this.all.clear();
+  }
 
   // From the browser
 
   receive(m: FromBrowser) {
     if (m.t === "hello") {
-      this.host.put("meta", { access: m.access, active: m.active, icons: m.icons } satisfies Meta);
-      for (const d of this.host.list<SharedDoc>("doc:")) if (!m.docs.includes(d.id)) this.host.delete(`doc:${d.id}`);
+      this.meta = { access: m.access, active: m.active, icons: m.icons };
+      for (const id of this.docs.keys()) if (!m.docs.includes(id)) this.docs.delete(id);
       return this.update();
     }
     const meta = this.meta;
     if (!meta) return;
     if (m.t === "doc") {
-      const known = this.host.get(`doc:${m.doc.id}`);
-      if (m.doc.source.length > MAX_SOURCE || (!known && this.host.list("doc:").length >= MAX_DOCS)) return;
-      this.host.put(`doc:${m.doc.id}`, m.doc);
-    } else if (m.t === "gone") this.host.delete(`doc:${m.id}`);
-    else if (m.t === "active") this.host.put("meta", { ...meta, active: m.id });
-    else if (m.t === "access") this.host.put("meta", { ...meta, access: m.access });
-    else if (m.t === "icons") this.host.put("meta", { ...meta, icons: m.icons });
+      if (m.doc.source.length > MAX_SOURCE || (!this.docs.has(m.doc.id) && this.docs.size >= MAX_DOCS)) return;
+      this.docs.set(m.doc.id, m.doc);
+    } else if (m.t === "gone") this.docs.delete(m.id);
+    else if (m.t === "active") meta.active = m.id;
+    else if (m.t === "access") meta.access = m.access;
+    else if (m.t === "icons") meta.icons = m.icons;
     else if (m.t === "decide") {
-      const p = this.host.get<Proposal>(`proposal:${m.id}`);
+      const p = this.all.get(m.id);
       if (p?.status !== "pending") return;
-      this.host.put(`proposal:${m.id}`, { ...p, status: m.status, note: m.note });
+      this.all.set(m.id, { ...p, status: m.status, note: m.note });
       this.settle(m.id, m.status);
       this.update();
     } else if (m.t === "drawn") this.settle(m.id, m);
@@ -96,30 +95,27 @@ export class Room {
 
   /** Tell the browser what is waiting and what agents did last. */
   update(): boolean {
-    return this.host.send({ t: "state", proposals: this.pending(), activity: this.host.get<Activity>("activity") ?? null });
+    return this.send({ t: "state", proposals: this.pending(), activity: this.activity });
   }
 
-  private proposals = () => this.host.list<Proposal>("proposal:").sort((a, b) => a.at - b.at);
+  private proposals = () => [...this.all.values()].sort((a, b) => a.at - b.at);
   private pending = () => this.proposals().filter((p) => p.status === "pending");
 
   // From agents
 
   /** An agent has connected and listed the tools. */
   greet(client: string) {
-    this.host.put("client", client);
     this.note(client, "connected");
   }
 
   private note(client: string, action: string) {
-    this.host.put("activity", { client, action, at: Date.now() } satisfies Activity);
+    this.activity = { client, action, at: Date.now() };
     this.update();
   }
 
-  async call(tool: ToolName, args: unknown, from?: string): Promise<Result> {
-    // MCP clients give their name once, when they connect.
-    const client = from ?? this.host.get<string>("client") ?? "MCP client";
+  async call(tool: ToolName, args: unknown, client: string): Promise<Result> {
     const meta = this.meta;
-    if (!meta) return { ok: false, error: "This key is not in use any more. Ask the user for a new one from Agents in md2arch." };
+    if (!meta) return { ok: false, error: "md2arch is not connected. Ask the user to open md2arch in a browser on this computer, turn on Agents and look at that tab, then try again." };
     const parsed = TOOLS[tool].input.safeParse(args ?? {});
     if (!parsed.success) return { ok: false, error: `Invalid arguments. ${z.prettifyError(parsed.error)}` };
     if (!TOOLS[tool].reads && meta.access === "read") return { ok: false, error: "The user gave agents read-only access. They can change that under Agents in md2arch." };
@@ -140,7 +136,7 @@ export class Room {
       case "list_diagrams":
         return {
           access: meta.access,
-          diagrams: this.host.list<SharedDoc>("doc:").map((d) => ({ id: d.id, name: d.name, kind: parse(d.source).diagram.kind, version: revision(d.source), open: d.id === meta.active, ...(d.repo && { github: `${d.repo}/${d.path} on ${d.branch}` }) })),
+          diagrams: [...this.docs.values()].map((d) => ({ id: d.id, name: d.name, kind: parse(d.source).diagram.kind, version: revision(d.source), open: d.id === meta.active, ...(d.repo && { github: `${d.repo}/${d.path} on ${d.branch}` }) })),
         };
       case "get_diagram":
         return this.read(input, meta);
@@ -161,7 +157,7 @@ export class Room {
       case "rewrite_diagram":
         return this.rewrite(input, client, meta);
       case "get_proposal": {
-        const p = this.host.get<Proposal>(`proposal:${(input as Input<"get_proposal">).proposal}`);
+        const p = this.all.get((input as Input<"get_proposal">).proposal);
         if (!p) throw new EditError("There is no such proposal");
         return this.report(p);
       }
@@ -174,7 +170,7 @@ export class Room {
 
   /** A diagram as it will be once everything that waits is accepted. */
   private draft(id: string | undefined, meta: Meta) {
-    const doc = this.host.get<SharedDoc>(`doc:${id ?? meta.active}`);
+    const doc = this.docs.get(id ?? meta.active);
     const waiting = this.pending().filter((p) => p.doc === (id ?? meta.active) && p.kind !== "commit");
     if (!doc && !waiting.length) throw new EditError(id ? `There is no diagram "${id}". Use list_diagrams` : "The user has no diagram open. Use list_diagrams");
     let source = doc?.source;
@@ -288,18 +284,18 @@ export class Room {
     // Later than every other one, so that the order they were made in is kept.
     const at = Math.max(Date.now(), (this.proposals().at(-1)?.at ?? 0) + 1);
     const p = { ...what, id: crypto.randomUUID(), client, at, status: "pending", auto, request } as Proposal;
-    this.host.put(`proposal:${p.id}`, p);
+    this.all.set(p.id, p);
     this.prune();
     const decided = auto ? this.wait(p.id, Math.min(5000, this.patience)) : null;
     const open = this.update();
     if (open && decided) await decided;
-    return { ...this.report(this.host.get<Proposal>(`proposal:${p.id}`)!), ...(!open && { note: "No md2arch tab is open. The user will see this when they open one." }) };
+    return { ...this.report(this.all.get(p.id)!), ...(!open && { note: "No md2arch tab is open. The user will see this when they open one, as long as you are still running." }) };
   }
 
   /** Forget the oldest decided proposals. */
   private prune() {
     const old = this.proposals().filter((p) => p.status !== "pending").slice(0, -MAX_KEPT);
-    for (const p of old) this.host.delete(`proposal:${p.id}`);
+    for (const p of old) this.all.delete(p.id);
   }
 
   private report(p: Proposal) {
@@ -316,7 +312,7 @@ export class Room {
     const d = this.draft(diagram, meta);
     const id = crypto.randomUUID();
     const drawn = this.wait<{ svg?: string; error?: string }>(id, this.patience);
-    if (!this.host.send({ t: "draw", id, source: d.doc?.source ?? d.source })) {
+    if (!this.send({ t: "draw", id, source: d.doc?.source ?? d.source })) {
       this.settle(id, undefined);
       throw new EditError("No md2arch tab is open to draw it. Ask the user to open md2arch");
     }

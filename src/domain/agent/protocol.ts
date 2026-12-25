@@ -1,6 +1,6 @@
 import type { Edit } from "./edits";
 
-/** What the browser and the relay tell each other. */
+/** What the browser and the md2arch-mcp package on the same computer tell each other. */
 
 export type Access = "read" | "propose" | "edit";
 export const ACCESS: [Access, string, string][] = [
@@ -57,21 +57,20 @@ export type FromBrowser =
   | { t: "access"; access: Access }
   | { t: "icons"; icons: { icon: string; name: string }[] }
   | { t: "decide"; id: string; status: Exclude<ProposalStatus, "pending">; note?: string }
-  | { t: "drawn"; id: string; svg?: string; error?: string }
-  | { t: "revoke" };
+  | { t: "drawn"; id: string; svg?: string; error?: string };
 
 export type ToBrowser =
   | { t: "state"; proposals: Proposal[]; activity: Activity | null }
   /** Draw this for an agent and send it back. */
-  | { t: "draw"; id: string; source: string }
-  /** Another tab is connected now. */
-  | { t: "taken" };
+  | { t: "draw"; id: string; source: string };
 
 /** Close code for "another tab took over", so that the browser does not reconnect. */
 export const TAKEN = 4001;
-export const REVOKED = 4002;
+/** Close code for "the user turned agents off". */
+export const OFF = 4002;
 export const SUBPROTOCOL = "md2arch";
-export const KEY = /^m2a_[A-Za-z0-9_-]{43}$/;
+/** Where the package listens. Only programs on the same computer can reach it. */
+export const PORT = 4127;
 /** Longest diagram that is shared. */
 export const MAX_SOURCE = 200_000;
 export const MAX_DOCS = 200;

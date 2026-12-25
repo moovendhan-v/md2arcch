@@ -1,5 +1,5 @@
 import { outcome } from "@/domain/agent/proposal";
-import { MAX_DOCS, MAX_SOURCE, REVOKED, SUBPROTOCOL, TAKEN, type FromBrowser, type Proposal, type SharedDoc, type ToBrowser } from "@/domain/agent/protocol";
+import { MAX_DOCS, MAX_SOURCE, OFF, PORT, SUBPROTOCOL, TAKEN, type FromBrowser, type Proposal, type SharedDoc, type ToBrowser } from "@/domain/agent/protocol";
 import { renderSvg } from "@/features/export/render-svg";
 import { useAgents } from "@/stores/agents";
 import { useDocuments, type Doc } from "@/stores/documents";
@@ -7,11 +7,13 @@ import { breakStep } from "@/stores/history";
 import { useIcons } from "@/stores/icons";
 
 const PAUSE = 300;
+/** How often to look for an agent. */
+const RETRY = 3000;
 
 let socket: WebSocket | null = null;
-/** Proposals decided here, so that one the server still lists is not applied again. */
+/** Proposals decided here, so that one the agent's side still lists is not applied again. */
 const decided = new Map<string, Extract<FromBrowser, { t: "decide" }>>();
-/** What the server has of each diagram. */
+/** What the agent's side has of each diagram. */
 let sent = new Map<string, string>();
 
 function send(message: FromBrowser): boolean {
@@ -64,10 +66,9 @@ export interface Told {
   applied(p: Proposal): void;
 }
 
-/** Keep this tab connected for agents. Returns what stops it. */
-export function connect(key: string, told: Told): () => void {
+/** Look for md2arch-mcp on this computer and stay connected to it. Returns what stops it. */
+export function connect(told: Told): () => void {
   let stopped = false;
-  let failures = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let pause: ReturnType<typeof setTimeout> | undefined;
   const { set } = useAgents.getState();
@@ -93,36 +94,40 @@ export function connect(key: string, told: Told): () => void {
           }
         } else open.push(p);
       }
-      set({ proposals: open, activity: m.activity });
+      // An agent may have ended after it proposed something. That is still for the user to decide.
+      const kept = useAgents.getState().proposals.filter((p) => !decided.has(p.id) && !m.proposals.some((x) => x.id === p.id));
+      set({ proposals: [...kept, ...open], activity: m.activity });
     }
   };
 
   const open = () => {
     set({ status: "connecting" });
-    const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/agents/live`, [SUBPROTOCOL, key]);
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}`, SUBPROTOCOL);
     socket = ws;
     ws.onopen = () => {
-      failures = 0;
       const { docs, activeId } = useDocuments.getState();
       send({ t: "hello", access: useAgents.getState().access, active: activeId, docs: docs.map((d) => d.id), icons: icons() });
       sent = new Map();
       sync();
-      set({ status: "on", failing: false });
+      set({ status: "on" });
     };
-    ws.onmessage = (e) => e.data !== "pong" && !stopped && receive(JSON.parse(String(e.data)) as ToBrowser);
+    ws.onmessage = (e) => !stopped && receive(JSON.parse(String(e.data)) as ToBrowser);
     ws.onclose = (e) => {
       if (stopped || socket !== ws) return;
-      if (e.code === REVOKED) return set({ status: "off", key: null, proposals: [], activity: null });
       if (e.code === TAKEN) return set({ status: "elsewhere", proposals: [] });
-      failures++;
-      set({ status: "connecting", failing: failures > 2 });
-      retry = setTimeout(open, Math.min(30_000, 1000 * 2 ** failures));
+      set({ status: "connecting", activity: null });
+      retry = setTimeout(open, RETRY);
     };
   };
   open();
 
-  // Keeps proxies from closing a quiet connection.
-  const beat = setInterval(() => socket?.readyState === WebSocket.OPEN && socket.send("ping"), 30_000);
+  // Browsers slow down timers in a tab that is not looked at, so try again when the user returns.
+  const back = () => {
+    if (document.hidden || socket?.readyState !== WebSocket.CLOSED || useAgents.getState().status !== "connecting") return;
+    clearTimeout(retry);
+    open();
+  };
+  document.addEventListener("visibilitychange", back);
   const offs = [
     useDocuments.subscribe((now, before) => {
       if (now.activeId !== before.activeId) send({ t: "active", id: now.activeId });
@@ -138,12 +143,9 @@ export function connect(key: string, told: Told): () => void {
     stopped = true;
     clearTimeout(retry);
     clearTimeout(pause);
-    clearInterval(beat);
+    document.removeEventListener("visibilitychange", back);
     offs.forEach((off) => off());
-    socket?.close();
+    socket?.close(useAgents.getState().on ? 1000 : OFF);
     socket = null;
   };
 }
-
-/** Delete the shared copy on the server. False when it cannot be reached now. */
-export const revoke = () => send({ t: "revoke" });

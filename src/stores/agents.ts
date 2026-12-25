@@ -6,12 +6,10 @@ import type { Access, Activity, Proposal } from "@/domain/agent/protocol";
 export type LinkStatus = "off" | "connecting" | "on" | "elsewhere";
 
 interface Agents {
-  /** What agents sign in with; null while agents are turned off. */
-  key: string | null;
+  /** Whether this tab looks for agents on this computer. */
+  on: boolean;
   access: Access;
   status: LinkStatus;
-  /** The server could not be reached several times in a row. */
-  failing: boolean;
   proposals: Proposal[];
   activity: Activity | null;
   set(change: Partial<Omit<Agents, "set">>): void;
@@ -19,12 +17,7 @@ interface Agents {
 
 export const useAgents = create<Agents>()(
   persist(
-    (set) => ({ key: null, access: "propose", status: "off", failing: false, proposals: [], activity: null, set }),
-    { name: "md2arch.agents", version: 1, skipHydration: true, partialize: ({ key, access }) => ({ key, access }) },
+    (set) => ({ on: false, access: "propose", status: "off", proposals: [], activity: null, set }),
+    { name: "md2arch.agents", version: 1, skipHydration: true, partialize: ({ on, access }) => ({ on, access }) },
   ),
 );
-
-export function newKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return `m2a_${btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
-}

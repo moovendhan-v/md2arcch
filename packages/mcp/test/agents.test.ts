@@ -1,20 +1,22 @@
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import "@utcp/http";
 import { UtcpClient } from "@utcp/sdk";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import WebSocket from "ws";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { outcome } from "@/domain/agent/proposal";
-import type { Access, Proposal, ToBrowser } from "@/domain/agent/protocol";
+import { OFF, SUBPROTOCOL, TAKEN, type Access, type FromBrowser, type Proposal, type ToBrowser } from "@/domain/agent/protocol";
 import { TOOLS } from "@/domain/agent/tools";
 import { parse } from "@/domain/dsl/parse";
-import { handleAgent } from "../api";
-import { Room } from "../room";
+import { openLocal, type Local } from "../src/local";
+import { mcpSession } from "../src/mcp";
 
-/** The real MCP and UTCP clients, talking over HTTP to the handlers the Worker uses. */
+/** The real MCP and UTCP clients, with a stand-in for the browser on the other side. */
 
-const KEY = `m2a_${"k".repeat(43)}`;
+const SITE = "https://md2arch.cybertechmind.com";
+const PORT = 20_000 + (process.pid % 20_000);
+const base = `http://127.0.0.1:${PORT}`;
+const open = () => openLocal({ port: PORT, patience: 400 });
 const RELEASE = `diagram flowchart
 title Release workflow
 
@@ -33,30 +35,36 @@ const ROLLBACK = [
 /** A stand-in for the md2arch tab: it holds the diagrams and decides about proposals. */
 class Tab {
   docs = new Map([["release", RELEASE]]);
-  open = true;
   seen: ToBrowser[] = [];
+  closed = 0;
   decide: (p: Proposal) => "applied" | "rejected" | null = () => null;
-  private store = new Map<string, unknown>();
-  room = new Room(
-    {
-      get: <T,>(k: string) => structuredClone(this.store.get(k)) as T | undefined,
-      put: (k, v) => void this.store.set(k, structuredClone(v)),
-      delete: (k) => void this.store.delete(k),
-      list: <T,>(prefix: string) => [...this.store].filter(([k]) => k.startsWith(prefix)).map(([, v]) => structuredClone(v) as T),
-      send: (m) => {
-        if (this.open) setTimeout(() => this.receive(m));
-        return this.open;
-      },
-    },
-    300,
-  );
-  hello(access: Access) {
-    this.room.receive({ t: "hello", access, active: "release", docs: [...this.docs.keys()], icons: [{ icon: "custom:deploy", name: "Deploy" }] });
-    for (const [id, source] of this.docs) this.room.receive({ t: "doc", doc: { id, name: id, source } });
+  private ws!: WebSocket;
+  async connect(access: Access, origin = SITE) {
+    this.ws = new WebSocket(`ws://127.0.0.1:${PORT}`, SUBPROTOCOL, { origin });
+    this.ws.on("message", (m) => this.receive(JSON.parse(String(m)) as ToBrowser));
+    this.ws.on("close", (code) => (this.closed = code));
+    await new Promise((ok, no) => this.ws.once("open", ok).once("error", no));
+    this.send({ t: "hello", access, active: "release", docs: [...this.docs.keys()], icons: [{ icon: "custom:deploy", name: "Deploy" }] });
+    for (const [id, source] of this.docs) this.send({ t: "doc", doc: { id, name: id, source } });
+    // The answer to the greeting shows that it has arrived.
+    await vi.waitFor(() => expect(this.seen.length).toBeGreaterThan(0));
+    return this;
+  }
+  send(m: FromBrowser) {
+    this.ws.send(JSON.stringify(m));
+  }
+  /** Wait until everything sent so far has been read: messages arrive in order, so a pong comes after them. */
+  arrived() {
+    this.ws.ping();
+    return new Promise((ok) => this.ws.once("pong", ok));
+  }
+  async close(code = 1000) {
+    this.ws.close(code);
+    await vi.waitFor(() => expect(this.closed).toBe(code));
   }
   private receive(m: ToBrowser) {
     this.seen.push(m);
-    if (m.t === "draw") this.room.receive({ t: "drawn", id: m.id, svg: "<svg/>" });
+    if (m.t === "draw") this.send({ t: "drawn", id: m.id, svg: "<svg/>" });
     if (m.t === "state") for (const p of m.proposals) this.answer(p, p.auto ? "applied" : this.decide(p));
   }
   answer(p: Proposal, status: "applied" | "rejected" | null) {
@@ -64,9 +72,9 @@ class Tab {
     if (status === "applied") {
       const source = outcome(p, this.docs.get(p.doc));
       this.docs.set(p.doc, source);
-      this.room.receive({ t: "doc", doc: { id: p.doc, name: p.name, source } });
+      this.send({ t: "doc", doc: { id: p.doc, name: p.name, source } });
     }
-    this.room.receive({ t: "decide", id: p.id, status });
+    this.send({ t: "decide", id: p.id, status });
   }
   /** Messages arrive a little after the answer to the agent, as they do in a browser. */
   proposal(id: string) {
@@ -80,31 +88,28 @@ class Tab {
 }
 
 let tab: Tab;
-let server: Server;
-let base: string;
+let local: Local;
 
-beforeAll(async () => {
-  server = createServer(async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
-    const request = new Request(base + req.url, { method: req.method, headers: req.headers as Record<string, string>, body: req.method === "POST" ? Buffer.concat(chunks) : undefined });
-    const answer = (await handleAgent(request, (key) => (key === KEY ? tab.room : new Tab().room))) ?? new Response("app", { status: 404 });
-    res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+beforeEach(async () => {
+  local = await open();
+  tab = await new Tab().connect("propose");
 });
-afterAll(() => void server.close());
-beforeEach(() => {
-  tab = new Tab();
-  tab.hello("propose");
-});
+afterEach(() => local.close());
 
 type Call = (tool: string, args?: object) => Promise<{ value?: Record<string, never>; error?: string }>;
 
-async function overMcp(key = KEY): Promise<Call> {
+async function overMcp(to: Local = local): Promise<Call> {
   const client = new Client({ name: "codex", version: "1" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
+  const handle = mcpSession(to);
+  const transport: Transport = {
+    start: async () => {},
+    close: async () => {},
+    send: async (m) => {
+      const answer = await handle(JSON.parse(JSON.stringify(m)));
+      if (answer) transport.onmessage?.(JSON.parse(JSON.stringify(answer)));
+    },
+  };
+  await client.connect(transport);
   expect((await client.listTools()).tools.map((t) => t.name)).toEqual(Object.keys(TOOLS));
   return async (name, args = {}) => {
     const r = await client.callTool({ name, arguments: args as Record<string, unknown> });
@@ -114,9 +119,8 @@ async function overMcp(key = KEY): Promise<Call> {
   };
 }
 
-async function overUtcp(key = KEY): Promise<Call> {
+async function overUtcp(): Promise<Call> {
   const client = await UtcpClient.create(process.cwd(), {
-    variables: { md2arch_MD2ARCH_KEY: key },
     manual_call_templates: [{ name: "md2arch", call_template_type: "http", http_method: "GET", url: `${base}/utcp` }],
   } as never);
   expect((await client.getTools()).map((t) => t.name)).toEqual(Object.keys(TOOLS).map((n) => `md2arch.${n}`));
@@ -126,9 +130,9 @@ async function overUtcp(key = KEY): Promise<Call> {
   };
 }
 
-describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, connect) => {
+describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, over) => {
   it("proposes a change, which leaves the diagram alone until it is accepted", async () => {
-    const call = await connect();
+    const call = await over();
     const list = await call("list_diagrams");
     expect(list.value).toMatchObject({ access: "propose", diagrams: [{ id: "release", open: true, kind: "flowchart" }] });
     const { version } = (await call("get_diagram")).value!;
@@ -138,6 +142,7 @@ describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, connect) =>
     expect((await call("get_diagram")).value).toMatchObject({ source: RELEASE, waiting_for_user: [{ summary: "Add a rollback" }] });
 
     tab.answer(await tab.proposal(r.value!.proposal), "applied");
+    await tab.arrived();
     expect((await call("get_proposal", { proposal: r.value!.proposal })).value).toMatchObject({ status: "applied" });
     const { diagram, problems } = parse(tab.docs.get("release")!);
     expect(problems).toEqual([]);
@@ -145,9 +150,10 @@ describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, connect) =>
   });
 
   it("changes nothing when rejected, or when the change is refused", async () => {
-    const call = await connect();
+    const call = await over();
     const p = await call("patch_diagram", { summary: "x", edits: ROLLBACK });
     tab.answer(await tab.proposal(p.value!.proposal), "rejected");
+    await tab.arrived();
     expect((await call("get_proposal", { proposal: p.value!.proposal })).value).toMatchObject({ status: "rejected" });
     expect((await call("patch_diagram", { summary: "x", edits: [{ op: "connect", from: "deploy", to: "nowhere" }] })).error).toContain('no node or group "nowhere"');
     expect((await call("patch_diagram", { summary: "x", edits: [{ op: "add_node", id: "live", label: "Live" }] })).error).toContain("already exists");
@@ -158,29 +164,64 @@ describe.each([["MCP", overMcp], ["UTCP", overUtcp]])("over %s", (_, connect) =>
   });
 
   it("respects read-only access", async () => {
-    tab.hello("read");
-    const call = await connect();
+    tab.send({ t: "access", access: "read" });
+    await tab.arrived();
+    const call = await over();
     expect((await call("get_diagram")).value).toMatchObject({ source: RELEASE });
     expect((await call("patch_diagram", { summary: "x", edits: ROLLBACK })).error).toContain("read-only");
   });
 });
 
 describe("agents", () => {
-  it("get nothing without a key that is in use", async () => {
-    await expect(overMcp(`m2a_${"x".repeat(43)}`)).rejects.toThrow();
+  it("cannot be reached by other websites", async () => {
     const post = (headers: Record<string, string>) => fetch(`${base}/api/tools/list_diagrams`, { method: "POST", body: "{}", headers });
-    expect((await post({})).status).toBe(401);
-    expect((await post({ authorization: "Bearer nonsense" })).status).toBe(401);
-    expect((await post({ authorization: `Bearer ${KEY}`, origin: "https://elsewhere.test" })).status).toBe(403);
-    expect((await post({ authorization: `Bearer ${KEY}` })).status).toBe(200);
-    expect((await fetch(`${base}/mcp`)).status).toBe(405);
+    expect((await post({})).status).toBe(200);
+    expect((await post({ origin: "https://elsewhere.test" })).status).toBe(403);
+    await expect(new Tab().connect("edit", "https://elsewhere.test")).rejects.toThrow("403");
+    await expect(new Tab().connect("edit", "https://md2arch.cybertechmind.com.elsewhere.test")).rejects.toThrow("403");
+    // A site that points its own name at this computer.
+    const rebound = new WebSocket(`ws://127.0.0.1:${PORT}`, SUBPROTOCOL, { origin: SITE, headers: { host: `elsewhere.test:${PORT}` } });
+    await expect(new Promise((ok, no) => rebound.once("open", ok).once("error", no))).rejects.toThrow("403");
     expect((await fetch(`${base}/other`)).status).toBe(404);
-    // The manual is public, and must not carry anyone's key.
-    expect(await (await fetch(`${base}/utcp`)).text()).not.toContain("m2a_");
+  });
+
+  it("lose access when the user turns them off, and wait for a tab that is about to connect", async () => {
+    const call = await overMcp();
+    await tab.close(OFF);
+    expect((await call("list_diagrams")).error).toContain("not connected");
+    const soon = call("get_diagram");
+    await new Tab().connect("propose");
+    expect((await soon).value).toMatchObject({ source: RELEASE });
+  });
+
+  it("share one tab, and take over when the first one ends", async () => {
+    const second = await open();
+    try {
+      expect([local.main(), second.main()]).toEqual([true, false]);
+      const call = await overMcp(second);
+      expect((await call("patch_diagram", { summary: "x", edits: ROLLBACK })).value).toMatchObject({ status: "pending" });
+      expect(tab.seen.findLast((m) => m.t === "state")).toMatchObject({ proposals: [{ client: "codex" }] });
+      local.close();
+      await vi.waitFor(() => expect(tab.closed).toBeGreaterThan(0));
+      const again = call("list_diagrams");
+      await vi.waitFor(() => expect(second.main()).toBe(true));
+      await new Tab().connect("propose");
+      expect((await again).value).toMatchObject({ access: "propose" });
+    } finally {
+      second.close();
+    }
+  });
+
+  it("talk to the newest tab", async () => {
+    const newer = await new Tab().connect("read");
+    await vi.waitFor(() => expect(tab.closed).toBe(TAKEN));
+    expect((await (await overMcp())("list_diagrams")).value).toMatchObject({ access: "read" });
+    await newer.close();
   });
 
   it("edit at once when allowed to, but never commit by themselves", async () => {
-    tab.hello("edit");
+    tab.send({ t: "access", access: "edit" });
+    await tab.arrived();
     const call = await overMcp();
     expect((await call("patch_diagram", { summary: "x", edits: ROLLBACK })).value).toMatchObject({ status: "applied" });
     expect(tab.docs.get("release")).toContain("Roll back");
@@ -193,18 +234,19 @@ describe("agents", () => {
     const first = await call("patch_diagram", args);
     expect((await call("patch_diagram", args)).value!.proposal).toBe(first.value!.proposal);
     tab.answer(await tab.proposal(first.value!.proposal), "applied");
+    await tab.arrived();
     expect((await call("patch_diagram", { summary: "x", edits: [ROLLBACK[1]] })).value).toMatchObject({ status: "unchanged" });
   });
 
   it("can build on a diagram that still waits, and are told when no tab is open", async () => {
-    tab.open = false;
+    await tab.close();
     const call = await overMcp();
     const made = await call("create_diagram", { name: "Shop", summary: "x", template: "aws-serverless" });
     expect(made.value).toMatchObject({ status: "pending", note: expect.stringContaining("No md2arch tab") });
     const { diagram } = made.value!;
     expect((await call("patch_diagram", { diagram, summary: "x", edits: [{ op: "add_node", id: "cache", label: "Cache", icon: "aws-elasticache", group: "aws" }, { op: "connect", from: "orders", to: "cache" }] })).value).toMatchObject({ status: "pending" });
     expect((await call("export_diagram")).error).toContain("No md2arch tab");
-    tab.open = true;
+    await new Tab().connect("propose");
     expect((await call("export_diagram")).value).toEqual({ format: "svg", svg: "<svg/>" });
   });
 

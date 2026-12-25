@@ -30,7 +30,7 @@ logos). No code or assets are taken from either. Folder layout follows
 | From code | package.json, compose, Prisma, Actions, Terraform, Kubernetes | Helm, SQL, OpenAPI, imports graph |
 | GitHub | OAuth, open, commit, pull requests, conflict diff, SVG alongside | Webhooks, Action, GitHub App |
 | Export | SVG, PNG | Markdown embed, share link, draw.io |
-| Agents | MCP and UTCP: read, propose, review on the canvas, ask to commit | OAuth sign-in for clients that need it, PNG export |
+| Agents | MCP and UTCP: read, propose, review on the canvas, ask to commit | PNG export |
 | AI | none | Prompt to diagram inside the app, explain repo |
 
 ## 4. Architecture
@@ -55,7 +55,7 @@ src/
   server/             Env, encrypted session, GitHub client, validation
   stores/             Zustand (documents, persisted to localStorage)
   data/               Starter templates
-  worker/             Worker entry: agent endpoints in front of the app, and the Durable Object
+packages/mcp/         The md2arch-mcp npm package
 ```
 
 | Concern | Choice | Why |
@@ -73,18 +73,19 @@ TanStack Start, since Next.js is the framework.
 ### Agents
 
 ```
-Codex ──MCP──▶ /mcp ────────┐
-                            ├─▶ AgentRoom (Durable Object) ◀──WebSocket──▶ browser ──▶ GitHub
-UTCP client ──▶ /api/tools ─┘    copy of the diagrams, proposals          applies, commits
+Codex, Claude Code ──MCP (stdio)──▶ md2arch-mcp ◀──WebSocket──▶ browser ──▶ GitHub
+UTCP client ──────HTTP────────────▶ on 127.0.0.1               applies, commits
 ```
 
+- Nothing for agents runs on the server. `packages/mcp` is an npm package that the agent starts itself.
 - One table (`domain/agent/tools.ts`) defines the tools, so MCP and UTCP cannot differ.
-- The browser holds the real diagrams. The room checks a change and passes it on; only the browser applies it,
+- The browser holds the real diagrams. The package checks a change and passes it on; only the browser applies it,
   as one undo step, and only the user commits.
-- A proposal is a list of edits, not a new text, so it still fits after the user has changed something else.
-- The room's name is the hash of the key. Only a browser can create a room.
+- A proposal is a list of edits, not a new text, so it still fits after the user has changed something else, and
+  can be accepted after the agent has ended.
+- Several agents can run at once. The first process listens; the others go through it, and one takes over when it ends.
 
-Not done: OAuth for agents, and saved positions or notes. Layout stays automatic, so the text is all there is.
+Not done: saved positions or notes. Layout stays automatic, so the text is all there is.
 
 ## 5. GitHub sync
 

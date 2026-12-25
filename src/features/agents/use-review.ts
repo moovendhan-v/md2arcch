@@ -23,7 +23,7 @@ const NOTHING: Changes = { list: [], marks: { added: [], changed: [], edges: [] 
 
 /** The connection to agents, and the proposal that is being looked at. */
 export function useReview() {
-  const key = useAgents((s) => s.key);
+  const on = useAgents((s) => s.on);
   const proposals = useAgents((s) => s.proposals);
   const docs = useDocuments((s) => s.docs);
   const activeId = useDocuments((s) => s.activeId);
@@ -32,9 +32,9 @@ export function useReview() {
   const [before, setBefore] = useState(false);
 
   useEffect(() => {
-    if (!key) return;
-    return connect(key, { applied: (p) => toast(`${p.client}: ${p.summary}`, { description: p.name, action: { label: "Show", onClick: () => useDocuments.getState().select(p.doc) } }) });
-  }, [key]);
+    if (!on) return;
+    return connect({ applied: (p) => toast(`${p.client}: ${p.summary}`, { description: p.name, action: { label: "Show", onClick: () => useDocuments.getState().select(p.doc) } }) });
+  }, [on]);
 
   // Opening another diagram ends the review of this one.
   const proposal = proposals.find((p) => p.id === chosen && (p.kind === "create" || p.doc === activeId));

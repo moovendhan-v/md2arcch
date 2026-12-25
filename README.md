@@ -54,29 +54,31 @@ URL to `<worker URL>/api/auth/github/callback`.
 
 ## Agents: MCP and UTCP
 
-Codex, Claude Code, Cursor and other agents can read and edit your diagrams. Open **Agents**, turn it on, and
-copy the setting for your agent. You choose what agents may do:
+Codex, Claude Code, Cursor and other agents can read and edit your diagrams through the
+[`md2arch-mcp`](packages/mcp/README.md) npm package. It runs on your computer and talks to the open md2arch tab
+directly; the website itself has no agent endpoints and never sees the diagrams.
+
+```bash
+codex mcp add md2arch -- npx -y md2arch-mcp
+```
+
+```bash
+claude mcp add md2arch -- npx -y md2arch-mcp
+```
+
+Then open **Agents** in md2arch and turn it on. You choose what agents may do:
 
 - **Read only:** they can look, and nothing else.
 - **Propose edits** (the default): each change is drawn on the canvas for you to accept or reject.
 - **Edit drafts:** changes appear at once. Each one is a single undo step.
 
-Agents can never commit to GitHub. They can ask, which opens the commit form for you.
+Agents can never commit to GitHub. They can ask, which opens the commit form for you. For UTCP, run
+`npx -y md2arch-mcp serve`; the manual is at `http://127.0.0.1:4127/utcp`.
 
-| Protocol | Address | |
-| --- | --- | --- |
-| MCP (Streamable HTTP) | `/mcp` | |
-| UTCP | `GET /utcp` | The manual; tools are `POST /api/tools/<name>` |
+The browser and the agent must be on the same computer, so agents that run in the cloud cannot connect.
 
-Both use `Authorization: Bearer <key>` and offer the same tools: `get_syntax`, `list_diagrams`, `get_diagram`,
-`list_icons`, `list_templates`, `validate_diagram`, `create_diagram`, `patch_diagram`, `rewrite_diagram`,
-`get_proposal`, `export_diagram` and `request_commit`.
-
-Diagrams live in your browser. While agents are on, a copy of them is kept on the server (a Durable Object that
-only your key can open) so that agents can read them. Turning agents off deletes it, as do 30 days without use.
-A key is needed because there is no OAuth sign-in for agents, so clients that only accept OAuth, such as
-connectors on claude.ai, cannot connect. To try agents locally use `npm run preview`; `npm run dev` runs without
-the Worker.
+To publish a version, raise the number in `packages/mcp/package.json`, then in `packages/mcp` run `npm publish`.
+It is bundled into one file, with nothing else to install.
 
 ## Editor
 

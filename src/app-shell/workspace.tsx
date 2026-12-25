@@ -81,7 +81,7 @@ function Studio() {
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
   const { review, before, setBefore, ...reviewing } = useReview();
   const proposals = useAgents((s) => s.proposals);
-  const agents = useAgents((s) => (s.key ? s.status : null));
+  const agents = useAgents((s) => (s.on ? s.status : null));
   const [panel, setPanel] = useState(false);
   // A proposal is shown in place of the diagram, and the diagram itself stays as it is.
   const proposed = review && review.proposal.kind !== "commit" && !before ? review.after : undefined;
@@ -298,7 +298,7 @@ function Studio() {
         onOpen={() => setDialog("open")}
         onCommit={() => setDialog("commit")}
         onAgents={() => (panel ? setPanel(false) : proposals.length && !review ? openReview(proposals[0]) : setPanel(true))}
-        waiting={agents ? proposals.length : null}
+        waiting={agents === "on" || proposals.length ? proposals.length : null}
         onTheme={onTheme}
         onExport={(f) => void onExport(f)}
       />
@@ -353,7 +353,7 @@ function Studio() {
                 actions={actions}
                 history={looking ? {} : { undo: steps?.past.length ? undo : undefined, redo: steps?.future.length ? redo : undefined }}
               >
-                {looking && review && <ReviewBar review={review} before={before} onBefore={setBefore} onAccept={reviewing.accept} onReject={reviewing.reject} connected={agents === "on"} />}
+                {looking && review && <ReviewBar review={review} before={before} onBefore={setBefore} onAccept={reviewing.accept} onReject={reviewing.reject}/>}
                 {!review && proposals.length > 0 && !mine?.naming && <WaitingBar proposals={proposals} onReview={openReview} />}
                 {!scene.nodes.length && !scene.groups.length && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">

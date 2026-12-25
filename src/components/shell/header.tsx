@@ -106,7 +106,7 @@ export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, o
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={onSearch}><Search /> Search commands</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onAgents}><Plug /> Agents{waiting ? ` (${waiting} waiting)` : ""}</DropdownMenuItem>
+            <DropdownMenuItem className="max-sm:hidden" onSelect={onAgents}><Plug /> Agents{waiting ? ` (${waiting} waiting)` : ""}</DropdownMenuItem>
             <DropdownMenuItem onSelect={onAnalyze}><Sparkles /> From repository</DropdownMenuItem>
             {user && <DropdownMenuItem onSelect={onOpen}><FolderGit2 /> Open from GitHub</DropdownMenuItem>}
             {user && <DropdownMenuItem onSelect={onCommit}><GitCommitHorizontal /> Commit</DropdownMenuItem>}

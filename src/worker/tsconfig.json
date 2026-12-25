@@ -1,7 +1,0 @@
-{
-  // The Worker's own code runs on Cloudflare, not in a browser.
-  "extends": "../../tsconfig.json",
-  "compilerOptions": { "lib": ["esnext"], "types": ["@cloudflare/workers-types"], "incremental": false, "plugins": [], "paths": { "@/*": ["../*"] } },
-  "include": ["index.ts", "agent-room.ts"],
-  "exclude": []
-}
