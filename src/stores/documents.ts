@@ -30,6 +30,9 @@ interface Documents {
   setSource(source: string): void;
   rename(id: string, name: string): void;
   remove(id: string): void;
+  duplicate(id: string): void;
+  /** Put a removed document back where it was. */
+  restore(doc: Doc, index: number): void;
   link(id: string, link: RepoLink): void;
   unlink(id: string): void;
   /** Replace the content with what GitHub has now. */
@@ -56,6 +59,15 @@ export const useDocuments = create<Documents>()(
           const docs = s.docs.filter((d) => d.id !== id);
           return { docs, activeId: s.activeId === id ? docs[0].id : s.activeId };
         }),
+      duplicate: (id) =>
+        set((s) => {
+          const at = s.docs.findIndex((d) => d.id === id);
+          if (at < 0) return s;
+          // The copy is not linked to the GitHub file, so it cannot overwrite it.
+          const copy = { id: crypto.randomUUID(), name: `${s.docs[at].name} copy`, source: s.docs[at].source };
+          return { docs: s.docs.toSpliced(at + 1, 0, copy), activeId: copy.id };
+        }),
+      restore: (doc, index) => set((s) => (s.docs.some((d) => d.id === doc.id) ? s : { docs: s.docs.toSpliced(index, 0, doc), activeId: doc.id })),
       link: (id, link) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link } : d)) })),
       unlink: (id) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link: undefined } : d)) })),
       pull: (id, link) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, link, source: link.saved } : d)) })),

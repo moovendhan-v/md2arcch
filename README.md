@@ -31,6 +31,15 @@ For GitHub sign-in, add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `SESSION_
 under **Settings → Variables and Secrets** (the last two as secrets), and set the OAuth App's callback
 URL to `<worker URL>/api/auth/github/callback`.
 
+## Using the app
+
+- **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
+- **Diagram:** hover a node to trace its connections. Click it to rename it, change its icon or jump
+  to its line. Changes made this way can be undone from the notice that appears.
+- **Ctrl / ⌘ K:** search actions, nodes and diagrams.
+- **New:** templates with previews, a blank page, or a diagram read from a repository.
+- **Phones:** diagrams are drawn top to bottom without changing the source.
+
 ## Editor
 
 - Suggestions appear as you type (node ids, icons, shapes); **Ctrl+Space** lists them on demand.

@@ -1,6 +1,6 @@
 "use client";
 
-import { Shapes } from "lucide-react";
+import { CircleHelp, Shapes } from "lucide-react";
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import type { Problem } from "@/domain/dsl/types";
@@ -23,10 +23,13 @@ interface Props {
   value: string;
   problems: Problem[];
   onChange(v: string): void;
+  onHelp(): void;
+  /** The line the caret moved to by click or arrow key. */
+  onCaret(line: number): void;
   ref?: Ref<EditorHandle>;
 }
 
-export function CodeEditor({ value, problems, onChange, ref }: Props) {
+export function CodeEditor({ value, problems, onChange, onHelp, onCaret, ref }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
@@ -35,7 +38,7 @@ export function CodeEditor({ value, problems, onChange, ref }: Props) {
   const caret = useRef(0);
   const bad = new Set(problems.map((p) => p.line));
 
-  useImperativeHandle(ref, () => ({
+  const handle: EditorHandle = {
     goTo(line) {
       const el = area.current!;
       const lines = el.value.split("\n");
@@ -45,7 +48,8 @@ export function CodeEditor({ value, problems, onChange, ref }: Props) {
       el.scrollTop = (line - 1) * LINE - el.clientHeight / 2 + LINE;
       el.scrollLeft = 0;
     },
-  }));
+  };
+  useImperativeHandle(ref, () => handle);
 
   /** Replace a range in a way the browser can undo. */
   const replace = ({ from, to, text }: Edit) => {
@@ -98,21 +102,25 @@ export function CodeEditor({ value, problems, onChange, ref }: Props) {
   };
 
   const lines = value.split("\n");
+  const report = (el: HTMLTextAreaElement) => onCaret(el.value.slice(0, el.selectionStart).split("\n").length);
 
   return (
     <div className="flex size-full flex-col bg-card">
       <div className="flex items-center justify-between gap-2 border-b px-2 py-1">
         <span className="truncate text-xs text-muted-foreground">Ctrl+Space for suggestions</span>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            caret.current = area.current!.selectionStart;
-            setIcons(true);
-          }}
-        >
-          <Shapes /> Icons
-        </Button>
+        <div className="flex shrink-0">
+          <Button variant="ghost" size="sm" onClick={onHelp}><CircleHelp /> Syntax</Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              caret.current = area.current!.selectionStart;
+              setIcons(true);
+            }}
+          >
+            <Shapes /> Icons
+          </Button>
+        </div>
       </div>
       <div className="flex min-h-0 flex-1 font-mono text-[13px] leading-6">
         <div aria-hidden className="w-11 shrink-0 overflow-hidden border-r text-right text-muted-foreground select-none">
@@ -155,6 +163,8 @@ export function CodeEditor({ value, problems, onChange, ref }: Props) {
             onPointerDown={() => setMenu(null)}
             onBlur={() => setMenu(null)}
             onKeyDown={keys}
+            onClick={(e) => report(e.currentTarget)}
+            onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && report(e.currentTarget)}
           />
           {menu && (
             <ul
@@ -194,7 +204,9 @@ export function CodeEditor({ value, problems, onChange, ref }: Props) {
       {problems.length > 0 && (
         <ul role="status" className="max-h-28 shrink-0 overflow-auto border-t px-3 py-2 font-mono text-xs text-destructive">
           {problems.map((p, i) => (
-            <li key={i}>Line {p.line}: {p.message}</li>
+            <li key={i}>
+              <button type="button" className="w-full rounded px-1 text-left hover:bg-destructive/10" onClick={() => handle.goTo(p.line)}>Line {p.line}: {p.message}</button>
+            </li>
           ))}
         </ul>
       )}
