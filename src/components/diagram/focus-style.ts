@@ -1,28 +1,35 @@
 import type { Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
+import type { Selection } from "./selection";
 
 const q = (s: string) => JSON.stringify(s);
 
 /**
- * CSS that marks a node and fades what it is not connected to. It lives outside
- * the exported group, so exports are never dimmed.
+ * CSS that marks what is selected and fades what the hovered node is not connected to.
+ * It lives outside the exported group, so exports never carry it.
  */
-export function focusStyle(scene: Scene, palette: Palette, hovered: string | null, selected: string | null): string {
-  const css = ["[data-canvas] [data-node], [data-canvas] [data-edge] { transition: opacity 120ms }"];
-  const focus = hovered ?? selected;
-  if (focus && scene.nodes.some((n) => n.id === focus)) {
-    const near = new Set([focus]);
-    const edges: number[] = [];
-    scene.edges.forEach((e, i) => {
-      if (e.from !== focus && e.to !== focus) return;
-      near.add(e.from).add(e.to);
-      edges.push(i);
-    });
-    const keepNodes = [...near].map((id) => `:not([data-node=${q(id)}])`).join("");
-    const keepEdges = edges.map((i) => `:not([data-edge=${q(String(i))}])`).join("");
-    css.push(`[data-canvas] [data-node]${keepNodes}, [data-canvas] [data-edge]${keepEdges} { opacity: 0.22 }`);
-    for (const i of edges) css.push(`[data-canvas] path[data-edge=${q(String(i))}] { stroke: ${palette.accent}; stroke-width: 2.2 }`);
+export function focusStyle(scene: Scene, palette: Palette, hovered: string | null, selected: Selection | null): string {
+  const css = ["[data-canvas] :is([data-node], [data-edge]) { transition: opacity 160ms }"];
+  const edgesOf = (id: string) => scene.edges.flatMap((e, i) => (e.from === id || e.to === id ? [i] : []));
+  const mark = (i: number) => {
+    const start = scene.edges[i]?.both ? "; marker-start: url(#arrow-accent)" : "";
+    css.push(`[data-canvas] path[data-edge="${i}"] { stroke: ${palette.accent}; stroke-width: 2.2; marker-end: url(#arrow-accent)${start} }`);
+  };
+
+  if (hovered) {
+    const edges = edgesOf(hovered);
+    if (edges.length) {
+      const near = new Set([hovered, ...edges.flatMap((i) => [scene.edges[i].from, scene.edges[i].to])]);
+      const others = [...near].map((id) => `:not([data-node=${q(id)}])`).join("");
+      // After a moment, so that crossing the diagram does not make it flicker.
+      css.push(`[data-canvas] :is([data-node]${others}, [data-edge]${edges.map((i) => `:not([data-edge="${i}"])`).join("")}) { opacity: 0.28; transition-delay: 180ms }`);
+      edges.forEach(mark);
+    }
   }
-  if (selected) css.push(`[data-canvas] [data-node=${q(selected)}] > :first-child { stroke: ${palette.accent}; stroke-width: 2.5 }`);
+  if (selected?.kind === "edge") mark(selected.index);
+  else if (selected) {
+    if (selected.kind === "node") edgesOf(selected.id).forEach(mark);
+    css.push(`[data-canvas] [data-${selected.kind}=${q(selected.id)}] > [data-outline] { stroke: ${palette.accent}; stroke-width: 2.5; stroke-opacity: 1 }`);
+  }
   return css.join("\n");
 }

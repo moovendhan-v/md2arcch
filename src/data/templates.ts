@@ -4,7 +4,7 @@ export const TEMPLATES = [
     name: "Cloud architecture",
     source: `diagram architecture
 title Web platform
-direction right
+direction down
 
 user "Users" [icon: users]
 

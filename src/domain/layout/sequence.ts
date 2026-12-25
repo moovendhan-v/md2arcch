@@ -6,7 +6,7 @@ import type { Scene } from "./types";
 export function layoutSequence(d: Diagram): Scene {
   const PAD = 24;
   const STEP = 48;
-  const widest = Math.max(0, ...d.edges.map((e) => textWidth(e.label ?? "", 11)));
+  const widest = Math.max(0, ...d.edges.map((e) => textWidth(e.label ?? "", 12)));
   const sizes = d.nodes.map(nodeSize);
   const gap = Math.max(48, widest + 32 - Math.min(...sizes.map((s) => s.width), 132));
   const top = Math.max(52, ...sizes.map((s) => s.height));
@@ -30,11 +30,11 @@ export function layoutSequence(d: Diagram): Scene {
     const points = self
       ? [{ x: a, y: y - 12 }, { x: a + 36, y: y - 12 }, { x: a + 36, y: y + 8 }, { x: a, y: y + 8 }]
       : [{ x: a, y }, { x: b, y }];
-    const labelAt = e.label ? { x: self ? a + 44 + textWidth(e.label, 11) / 2 : (a + b) / 2, y: self ? y : y - 11 } : undefined;
+    const labelAt = e.label ? { x: self ? a + 44 + textWidth(e.label, 12) / 2 : (a + b) / 2, y: self ? y : y - 11 } : undefined;
     return [{ ...e, points, labelAt }];
   });
 
-  const right = Math.max(x - gap, ...edges.map((e) => (e.labelAt ? e.labelAt.x + textWidth(e.label!, 11) / 2 : 0)));
+  const right = Math.max(x - gap, ...edges.map((e) => (e.labelAt ? e.labelAt.x + textWidth(e.label!, 12) / 2 : 0)));
   return {
     width: right + PAD,
     height: bottom + PAD,

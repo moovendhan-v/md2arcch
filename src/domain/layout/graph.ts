@@ -12,9 +12,9 @@ const PADDING = 24;
 /** Layered layout (ELK) with nested groups and right-angled edges. */
 export async function layoutGraph(d: Diagram): Promise<Scene> {
   const spacing = {
-    "elk.spacing.nodeNode": "36",
-    "elk.layered.spacing.nodeNodeBetweenLayers": d.kind === "erd" ? "90" : "64",
-    "elk.spacing.edgeNode": "20",
+    "elk.spacing.nodeNode": "28",
+    "elk.layered.spacing.nodeNodeBetweenLayers": d.kind === "erd" ? "80" : "44",
+    "elk.spacing.edgeNode": "18",
     "elk.spacing.edgeEdge": "14",
   };
 
@@ -38,7 +38,7 @@ export async function layoutGraph(d: Diagram): Promise<Scene> {
       id: `e${i}`,
       sources: [e.from],
       targets: [e.to],
-      labels: e.label ? [{ text: e.label, width: textWidth(e.label, 11) + 12, height: 18 }] : [],
+      labels: e.label ? [{ text: e.label, width: textWidth(e.label, 12) + 12, height: 20 }] : [],
     })),
     layoutOptions: {
       ...spacing,

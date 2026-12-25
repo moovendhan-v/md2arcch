@@ -34,8 +34,12 @@ URL to `<worker URL>/api/auth/github/callback`.
 ## Using the app
 
 - **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
-- **Diagram:** hover a node to trace its connections. Click it to rename it, change its icon or jump
-  to its line. Changes made this way can be undone from the notice that appears.
+- **Edit on the diagram:** **Add** places a node. Click a node, group or connection for its tools: name,
+  icon, colour, shape, group, arrow style, delete. Double-click renames. Drag a node's **+** onto another
+  node to connect them, or onto empty space to add a connected node. The code changes with every edit.
+- **Undo and redo:** Ctrl/⌘ Z and Ctrl/⌘ Shift Z cover the code and the diagram in one history.
+- **Keyboard:** with the diagram focused, arrow keys move between nodes, Enter renames, Delete removes.
+- **Trace:** hover a node to see only its connections.
 - **Ctrl / ⌘ K:** search actions, nodes and diagrams.
 - **New:** templates with previews, a blank page, or a diagram read from a repository.
 - **Phones:** diagrams are drawn top to bottom without changing the source.

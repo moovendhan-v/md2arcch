@@ -1,50 +1,52 @@
-import { HEADER, iconSize, ROW, textWidth } from "@/domain/layout/size";
+import { HEADER, ICON, ICON_GAP, ROW, textWidth } from "@/domain/layout/size";
 import type { Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
-import { NodeIcon } from "./node-icon";
+import { IconTile } from "./node-icon";
 
 const FONT = "ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif";
+
+function Outline({ n, ...paint }: { n: Scene["nodes"][number] } & React.SVGProps<SVGPathElement>) {
+  const { x, y, width: w, height: h } = n;
+  if (n.fields) return <path {...paint} d={box(x, y, w, h, 12)} />;
+  if (n.shape === "diamond") return <path {...paint} strokeLinejoin="round" d={`M ${x + w / 2} ${y} L ${x + w} ${y + h / 2} L ${x + w / 2} ${y + h} L ${x} ${y + h / 2} Z`} />;
+  if (n.shape === "cylinder") return <path {...paint} d={`M ${x} ${y + 9} v ${h - 18} a ${w / 2} 9 0 0 0 ${w} 0 v ${18 - h} a ${w / 2} 9 0 0 0 ${-w} 0`} />;
+  return <path {...paint} d={box(x, y, w, h, n.shape === "pill" ? h / 2 : 12)} />;
+}
+
+const box = (x: number, y: number, w: number, h: number, r: number) =>
+  `M ${x + r} ${y} h ${w - 2 * r} a ${r} ${r} 0 0 1 ${r} ${r} v ${h - 2 * r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${2 * r - w} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${2 * r - h} a ${r} ${r} 0 0 1 ${r} ${-r} Z`;
 
 function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
   const stroke = n.color ?? p.border;
   const cx = n.x + n.width / 2;
-  const cy = n.y + n.height / 2;
-  const box = { fill: p.node, stroke, strokeWidth: 1.5 };
-
-  if (n.fields) {
-    return (
-      <g data-line={n.line} data-node={n.id} className="cursor-pointer">
-        <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={8} {...box} />
-        <path d={`M ${n.x} ${n.y + HEADER} h ${n.width}`} stroke={stroke} />
-        {n.icon && <NodeIcon name={n.icon} x={n.x + 10} y={n.y + 7} color={n.color ?? p.accent} />}
-        <text x={cx} y={n.y + 22} textAnchor="middle" fontSize={13} fontWeight={600} fill={p.text}>{n.label}</text>
-        {n.fields.map((f, i) => (
-          <g key={`${f.name}${i}`} fontSize={12}>
-            <text x={n.x + 12} y={n.y + HEADER + 18 + i * ROW} fill={p.text}>{f.name}</text>
-            <text x={n.x + n.width - 12} y={n.y + HEADER + 18 + i * ROW} textAnchor="end" fill={p.muted}>{[f.type, ...f.flags].join(" ")}</text>
-          </g>
-        ))}
-      </g>
-    );
-  }
-
-  const size = n.icon ? iconSize(n.icon) : 0;
-  const textX = n.icon ? cx + (size + 8) / 2 : cx;
+  const cy = n.y + n.height / 2 + (n.shape === "cylinder" && !n.fields ? 7 : 0);
+  const icon = n.icon ? ICON + ICON_GAP : 0;
+  const left = cx - (icon + textWidth(n.label)) / 2;
   return (
-    <g data-line={n.line} data-node={n.id} className="cursor-pointer">
-      {n.shape === "diamond" ? (
-        <path d={`M ${cx} ${n.y} L ${n.x + n.width} ${cy} L ${cx} ${n.y + n.height} L ${n.x} ${cy} Z`} {...box} />
-      ) : n.shape === "cylinder" ? (
-        <g {...box}>
-          <path d={`M ${n.x} ${n.y + 8} v ${n.height - 16} a ${n.width / 2} 8 0 0 0 ${n.width} 0 v ${16 - n.height}`} />
-          <ellipse cx={cx} cy={n.y + 8} rx={n.width / 2} ry={8} />
-        </g>
+    <g data-node={n.id} className="cursor-pointer">
+      <Outline n={{ ...n, y: n.y + 2 }} fill={p.shadow} fillOpacity={0.07} />
+      <Outline n={n} fill={p.node} />
+      <Outline n={n} data-outline="" fill={n.color ?? p.node} fillOpacity={n.color ? 0.1 : 0} stroke={stroke} strokeWidth={1.5} />
+      {n.fields ? (
+        <>
+          <path d={`M ${n.x} ${n.y + HEADER} h ${n.width}`} stroke={stroke} />
+          {n.icon && <IconTile name={n.icon} x={n.x + 10} y={n.y + 9} size={26} palette={p} color={n.color} />}
+          <text x={n.x + (n.icon ? 46 : 14)} y={n.y + 27} fontSize={14} fontWeight={600} fill={p.text}>{n.label}</text>
+          {n.fields.map((f, i) => (
+            <g key={`${f.name}${i}`} fontSize={12.5}>
+              <text x={n.x + 14} y={n.y + HEADER + 20 + i * ROW} fill={p.text}>{f.name}</text>
+              <text x={n.x + n.width - 14} y={n.y + HEADER + 20 + i * ROW} textAnchor="end" fill={p.muted}>{[f.type, ...f.flags].join(" ")}</text>
+            </g>
+          ))}
+        </>
       ) : (
-        <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={n.shape === "pill" ? n.height / 2 : 10} {...box} />
+        <>
+          {n.shape === "cylinder" && <path d={`M ${n.x} ${n.y + 9} a ${n.width / 2} 9 0 0 0 ${n.width} 0`} fill="none" stroke={stroke} strokeWidth={1.5} />}
+          {n.icon && <IconTile name={n.icon} x={left} y={cy - ICON / 2} size={ICON} palette={p} color={n.color} />}
+          <text x={left + icon + textWidth(n.label) / 2} y={cy + 5} textAnchor="middle" fontSize={14} fontWeight={500} fill={p.text}>{n.label}</text>
+        </>
       )}
-      {n.icon && <NodeIcon name={n.icon} size={size} x={textX - textWidth(n.label) / 2 - size - 8} y={cy - size / 2 + (n.shape === "cylinder" ? 6 : 0)} color={n.color ?? p.accent} />}
-      <text x={textX} y={cy + (n.shape === "cylinder" ? 11 : 4.5)} textAnchor="middle" fontSize={13} fontWeight={500} fill={p.text}>{n.label}</text>
     </g>
   );
 }
@@ -55,20 +57,21 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
     <g fontFamily={FONT}>
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path d="M 0 0 L 10 5 L 0 10 z" fill={p.edge} />
+          <path d="M 1 1 L 9 5 L 1 9 z" fill={p.edge} stroke={p.edge} strokeLinejoin="round" />
         </marker>
       </defs>
+      {scene.title && <text x={scene.title.x} y={scene.title.y} fontSize={18} fontWeight={600} fill={p.text}>{scene.title.text}</text>}
       {scene.groups.map((g) => (
-        <g key={g.id} data-line={g.line} className="cursor-pointer">
-          <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={14} fill={g.color ?? p.group} fillOpacity={g.color ? 0.08 : 0.6} stroke={g.color ?? p.border} strokeDasharray="5 4" />
-          <text x={g.x + 16} y={g.y + 24} fontSize={12} fontWeight={600} fill={g.color ?? p.muted}>{g.label}</text>
+        <g key={g.id} data-group={g.id} className="cursor-pointer">
+          <rect data-outline="" x={g.x} y={g.y} width={g.width} height={g.height} rx={18} fill={g.color ?? p.group} fillOpacity={g.color ? 0.07 : 0.75} stroke={g.color ?? p.border} strokeOpacity={g.color ? 0.5 : 1} />
+          <text x={g.x + 18} y={g.y + 26} fontSize={13} fontWeight={600} fill={g.color ?? p.muted}>{g.label}</text>
         </g>
       ))}
       {scene.lifelines.map((l, i) => (
         <path key={i} d={`M ${l.x} ${l.y1} V ${l.y2}`} stroke={p.border} strokeDasharray="4 4" />
       ))}
       {scene.edges.map((e, i) => (
-        <path key={i} data-edge={i} d={roundedPath(e.points)} fill="none" stroke={p.edge} strokeWidth={1.4} strokeDasharray={e.dashed ? "6 4" : undefined} markerEnd="url(#arrow)" markerStart={e.both ? "url(#arrow)" : undefined} />
+        <path key={i} data-edge={i} d={roundedPath(e.points, 10)} fill="none" stroke={p.edge} strokeWidth={1.6} strokeDasharray={e.dashed ? "6 4" : undefined} markerEnd="url(#arrow)" markerStart={e.both ? "url(#arrow)" : undefined} />
       ))}
       {scene.nodes.map((n) => (
         <Node key={n.id} n={n} p={p} />
@@ -76,8 +79,8 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
       {scene.edges.map((e, i) =>
         e.label && e.labelAt ? (
           <g key={i} data-edge={i}>
-            <rect x={e.labelAt.x - textWidth(e.label, 11) / 2 - 5} y={e.labelAt.y - 9} width={textWidth(e.label, 11) + 10} height={18} rx={4} fill={p.background} />
-            <text x={e.labelAt.x} y={e.labelAt.y + 4} textAnchor="middle" fontSize={11} fill={p.muted}>{e.label}</text>
+            <rect x={e.labelAt.x - textWidth(e.label, 12) / 2 - 6} y={e.labelAt.y - 10} width={textWidth(e.label, 12) + 12} height={20} rx={6} fill={p.background} />
+            <text x={e.labelAt.x} y={e.labelAt.y + 4} textAnchor="middle" fontSize={12} fill={p.muted}>{e.label}</text>
           </g>
         ) : null,
       )}

@@ -1,30 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "@/domain/dsl/parse";
-import { editNode, setDirection } from "@/domain/editor/node-edit";
+import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveNode, nameNode, removeNode, setDirection, ungroup } from "@/domain/editor/node-edit";
 
 const node = (source: string, id: string) => parse(source).diagram.nodes.find((n) => n.id === id)!;
 
 describe("editNode", () => {
   it("renames a declared node, keeping indent, attributes and comment", () => {
     const source = 'group g {\n  api "API" [icon: nodejs] # main\n}';
-    expect(editNode(source, node(source, "api"), { label: 'Public "API"' })).toBe('group g {\n  api "Public API" [icon: nodejs] # main\n}');
+    expect(editNode(source, "api", { label: 'Public "API"' })).toBe('group g {\n  api "Public API" [icon: nodejs] # main\n}');
   });
 
   it("swaps the icon and keeps other attributes", () => {
     const source = "db [icon: redis, shape: cylinder]";
-    expect(editNode(source, node(source, "db"), { icon: "postgres" })).toBe("db [icon: postgres, shape: cylinder]");
+    expect(editNode(source, "db", { icon: "postgres" })).toBe("db [icon: postgres, shape: cylinder]");
   });
 
   it("declares a node that only appears in a connection, at the end", () => {
     const source = "group g {\n  a -> b\n}\n";
-    const next = editNode(source, node(source, "b"), { label: "Worker" });
+    const next = editNode(source, "b", { label: "Worker" });
     expect(next).toBe('group g {\n  a -> b\n}\nb "Worker"\n');
     expect(node(next, "b")).toMatchObject({ label: "Worker" });
   });
 
   it("renames an entity", () => {
     const source = "diagram erd\nentity users {\n  id uuid pk\n}";
-    expect(editNode(source, node(source, "users"), { label: "People" })).toContain('entity users "People" {');
+    expect(editNode(source, "users", { label: "People" })).toContain('entity users "People" {');
   });
 });
 
@@ -33,5 +33,75 @@ describe("setDirection", () => {
     expect(setDirection("diagram flowchart\ndirection right\na", "down")).toBe("diagram flowchart\ndirection down\na");
     expect(setDirection("diagram flowchart\ntitle T\na", "down")).toBe("diagram flowchart\ntitle T\ndirection down\na");
     expect(setDirection("a -> b", "down")).toBe("direction down\na -> b");
+  });
+});
+
+const edges = (source: string) => parse(source).diagram.edges.map((e) => `${e.from}>${e.to}${e.label ? `:${e.label}` : ""}`);
+
+describe("canvas edits", () => {
+  const source = 'diagram architecture\n\ngroup g "G" {\n  a "A" # first\n  b\n}\nc\n\na -> b -> c : calls\n';
+
+  it("sets and clears colour and shape", () => {
+    const styled = editNode(source, "a", { color: "#ff0000", shape: "pill" });
+    expect(styled).toContain('  a "A" [color: #ff0000, shape: pill] # first');
+    expect(editNode(styled, "a", { color: null, shape: "box" })).toBe(source);
+    expect(editGroup(source, "g", { label: "Core", color: "#00ff00" })).toContain('group g "Core" [color: #00ff00] {');
+  });
+
+  it("adds a connected node next to its source, then names it", () => {
+    const added = addNode(source, "architecture", {}, { from: "a" });
+    expect(added.source).toContain('  a "A" # first\n  new_node "New node"\n  b\n');
+    expect(edges(added.source)).toContain("a>new_node");
+    const named = nameNode(added.source, added.id, "Payment API");
+    expect(named.id).toBe("payment_api");
+    expect(edges(named.source)).toContain("a>payment_api");
+    expect(parse(named.source).problems).toEqual([]);
+  });
+
+  it("adds into a group, at the end, and as a table", () => {
+    const inside = addNode(source, "architecture", { label: "DB", icon: "database" }, { group: "g" });
+    expect(node(inside.source, "db")).toMatchObject({ parent: "g", icon: "database" });
+    expect(addNode("", "architecture", { label: "A" }).source).toBe('a "A"\n');
+    const table = addNode("diagram erd\n", "erd", { label: "Orders" });
+    expect(node(table.source, "orders").fields).toHaveLength(1);
+  });
+
+  it("wraps a node in a new group and names it", () => {
+    const added = addGroup("a -> b", "a");
+    const named = nameNode(added.source, added.id, "Back end");
+    expect(named.source).toBe('a -> b\ngroup back_end "Back end" {\n  a\n}\n');
+    expect(parse(named.source).problems).toEqual([]);
+  });
+
+  it("never makes an id the language reserves or that is taken", () => {
+    for (const label of ["Group", "1st", "a", "日本"]) {
+      const { source: next, id } = addNode(source, "architecture", { label });
+      expect(parse(next).problems).toEqual([]);
+      expect(node(next, id).label).toBe(label);
+    }
+  });
+
+  it("removes a node and mends the chains it was in", () => {
+    const four = "a -> b -> c -> d -> e : x # note";
+    expect(removeNode(four, "c")).toBe("a -> b : x # note\nd -> e : x");
+    expect(removeNode("a -> b", "a")).toBe("b\n");
+    expect(editEdge("a -> b", 0, null)).toBe("a\nb\n");
+    expect(removeNode(source, "a")).not.toContain("first");
+    expect(removeNode("entity t {\n  id int\n}\nu", "t")).toBe("u");
+  });
+
+  it("changes one connection of a chain", () => {
+    expect(edges(editEdge(source, 0, { label: "reads" }))).toEqual(["a>b:reads", "b>c:calls"]);
+    expect(edges(editEdge(source, 1, { reverse: true, label: "" }))).toEqual(["a>b:calls", "c>b"]);
+    expect(edges(editEdge(source, 1, null))).toEqual(["a>b:calls"]);
+    expect(edges(editEdge(source, 0, { label: "issue #4" }))[0]).toBe("a>b:issue #4");
+    expect(edges(connect(source, "c", "a")).at(-1)).toBe("c>a");
+  });
+
+  it("moves nodes between groups and dissolves a group", () => {
+    const out = moveNode(source, "a", null);
+    expect(node(out, "a")).toMatchObject({ label: "A", parent: undefined });
+    expect(node(moveNode(out, "c", "g"), "c").parent).toBe("g");
+    expect(ungroup(source, "g")).toBe('diagram architecture\n\na "A" # first\nb\nc\n\na -> b -> c : calls\n');
   });
 });

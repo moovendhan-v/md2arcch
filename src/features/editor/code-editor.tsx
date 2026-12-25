@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleHelp, Shapes } from "lucide-react";
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import type { Problem } from "@/domain/dsl/types";
 import { complete, type Completion, type Item } from "@/domain/editor/complete";
@@ -24,12 +24,14 @@ interface Props {
   problems: Problem[];
   onChange(v: string): void;
   onHelp(): void;
+  /** Line of what is selected on the canvas. */
+  marked?: number;
   /** The line the caret moved to by click or arrow key. */
   onCaret(line: number): void;
   ref?: Ref<EditorHandle>;
 }
 
-export function CodeEditor({ value, problems, onChange, onHelp, onCaret, ref }: Props) {
+export function CodeEditor({ value, problems, onChange, onHelp, onCaret, marked, ref }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
@@ -51,7 +53,26 @@ export function CodeEditor({ value, problems, onChange, onHelp, onCaret, ref }: 
   };
   useImperativeHandle(ref, () => handle);
 
-  /** Replace a range in a way the browser can undo. */
+  // A change from outside (undo, the canvas) would send the caret to the end; keep it at the change.
+  const known = useRef(value);
+  useLayoutEffect(() => {
+    const el = area.current!;
+    const before = known.current;
+    known.current = value;
+    if (before === value || document.activeElement !== el) return;
+    let tail = 0;
+    while (tail < Math.min(before.length, value.length) && before.at(-1 - tail) === value.at(-1 - tail)) tail++;
+    el.setSelectionRange(value.length - tail, value.length - tail);
+  }, [value]);
+
+  useEffect(() => {
+    const el = area.current!;
+    if (!marked || document.activeElement === el) return;
+    const y = (marked - 1) * LINE;
+    if (y < el.scrollTop || y + 2 * LINE > el.scrollTop + el.clientHeight) el.scrollTo({ top: y - el.clientHeight / 2, behavior: "smooth" });
+  }, [marked]);
+
+  /** Replace a range as if it was typed. */
   const replace = ({ from, to, text }: Edit) => {
     const el = area.current!;
     el.focus({ preventScroll: true });
@@ -132,6 +153,7 @@ export function CodeEditor({ value, problems, onChange, onHelp, onCaret, ref }: 
         </div>
         <div className="relative min-w-0 flex-1 overflow-hidden">
           <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            {marked && <div className="absolute inset-x-0 h-6 border-l-2 border-primary bg-primary/8" style={{ top: PAD + (marked - 1) * LINE - scroll.y }} />}
             <div className={`w-max ${TEXT}`} style={{ transform: `translate(${-scroll.x}px, ${-scroll.y}px)` }}>
               <Highlighted source={value} />
             </div>
@@ -150,6 +172,7 @@ export function CodeEditor({ value, problems, onChange, onHelp, onCaret, ref }: 
             wrap="off"
             value={value}
             onChange={(e) => {
+              known.current = e.target.value;
               onChange(e.target.value);
               const type = (e.nativeEvent as InputEvent).inputType;
               // Suggest while typing or deleting, not after a paste, undo or new line.

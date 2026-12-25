@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { ICON_NAMES } from "@/domain/icons/registry";
 
-export function IconDialog({ open, onOpenChange, onPick }: { open: boolean; onOpenChange(v: boolean): void; onPick(name: string): void }) {
+export function IconDialog({ open, onOpenChange, onPick, about = "Sets the icon of the node on the current line, or adds a new node." }: { about?: string; open: boolean; onOpenChange(v: boolean): void; onPick(name: string): void }) {
   const [filter, setFilter] = useState("");
   const shown = ICON_NAMES.filter((n) => n.includes(filter.trim().toLowerCase()));
   return (
@@ -15,7 +15,7 @@ export function IconDialog({ open, onOpenChange, onPick }: { open: boolean; onOp
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Icons</DialogTitle>
-          <DialogDescription>Sets the icon of the node on the current line, or adds a new node.</DialogDescription>
+          <DialogDescription>{about}</DialogDescription>
         </DialogHeader>
         <Input aria-label="Search icons" placeholder="Search" value={filter} onChange={(e) => setFilter(e.target.value)} />
         <ul className="grid max-h-72 grid-cols-3 gap-1 overflow-auto sm:grid-cols-4">
