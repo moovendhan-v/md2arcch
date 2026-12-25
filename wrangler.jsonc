@@ -11,6 +11,8 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Branch builds run `wrangler preview`, which requires this block.
+  "previews": {},
   // Keep variables set in the dashboard (the GitHub OAuth client id) across deploys.
   "keep_vars": true,
   "observability": {
