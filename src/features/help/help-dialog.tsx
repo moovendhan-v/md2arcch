@@ -21,6 +21,7 @@ const KEYS: [keys: string, does: string][] = [
   ["Click", "Select a node, group or line and change it"],
   ["Double-click", "Rename"],
   ["Drag the +", "Connect to another node, or add a new one"],
+  ["Drag the end of a line", "Point it at another node or group"],
   ["Double-click empty space, /", "Add a service"],
   ["Tab", "Add what comes after the selected node"],
   ["Drag a node", "Move it into or out of a boundary"],

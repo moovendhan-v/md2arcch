@@ -263,6 +263,9 @@ export interface EdgeLook {
   label?: string;
   arrow?: "->" | "-->" | "<->";
   reverse?: boolean;
+  /** Let it start, or end, at another node or group. */
+  from?: string;
+  to?: string;
   /** null removes it. */
   step?: string | null;
   /** Lead it through this node. */
@@ -284,6 +287,8 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1))] : [];
     const pair = l.ids.slice(at, at + 2);
     if (look?.reverse) pair.reverse();
+    if (look?.from) pair[0] = look.from;
+    if (look?.to) pair[1] = look.to;
     const arrow = look?.arrow ?? l.arrows[at];
     // The label stays on the first half.
     const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow])] : [];

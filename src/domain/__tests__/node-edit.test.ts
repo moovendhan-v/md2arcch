@@ -98,6 +98,14 @@ describe("canvas edits", () => {
     expect(edges(connect(source, "c", "a")).at(-1)).toBe("c>a");
   });
 
+  it("points a connection somewhere else, and keeps what it pointed at", () => {
+    expect(edges(editEdge(source, 1, { to: "a" }))).toEqual(["a>b:calls", "b>a:calls"]);
+    expect(edges(editEdge(source, 0, { from: "c" }))).toEqual(["c>b:calls", "b>c:calls"]);
+    expect(edges(editEdge("a -> b : x", 0, { to: "c" }))).toEqual(["a>c:x"]);
+    expect(editEdge("1. a --> b : x # note", 0, { to: "c" })).toBe("1. a --> c : x # note\nb\n");
+    expect(edges(editEdge(source, 1, { to: "g" })).at(-1)).toBe("b>g:calls");
+  });
+
   it("moves nodes between groups and dissolves a group", () => {
     const out = moveTo(source, "a", null);
     expect(node(out, "a")).toMatchObject({ label: "A", parent: undefined });

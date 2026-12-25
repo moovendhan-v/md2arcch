@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, ListOrdered, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
+import { BookOpen, Code2, LayoutList, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, ListOrdered, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -26,6 +26,7 @@ import { accepted } from "@/features/agents/link";
 import { useReview } from "@/features/agents/use-review";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
 import { CommandMenu, type Command } from "@/features/command/command-menu";
+import { ComponentsPanel } from "@/features/editor/components-panel";
 import { CodeEditor, type EditorHandle } from "@/features/editor/code-editor";
 import { download, toPng, toSvg } from "@/features/export/export";
 import { CommitDialog } from "@/features/github/commit-dialog";
@@ -84,7 +85,7 @@ function Studio() {
   const space = useDocuments(selectSpace);
   const text = textOf(space, docs);
   const { setSource, select } = useDocuments.getState();
-  const { view, setView, sidebar, setSidebar, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
+  const { view, setView, writing, sidebar, setSidebar, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
   const phone = useMedia("(max-width: 767px)");
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
@@ -246,6 +247,7 @@ function Studio() {
   };
 
   const showLine = (line: number) => {
+    setUi({ writing: "code" });
     if (view === "diagram" || (view === "split" && matchMedia("(max-width: 767px)").matches)) setView("code");
     // After the editor is visible.
     setTimeout(() => editor.current?.goTo(line), 30);
@@ -357,6 +359,18 @@ function Studio() {
             looking && review?.after !== undefined ? (
               <DiffView full before={review.before} after={review.after} />
             ) : (
+            <div className="flex size-full flex-col">
+              <div role="group" aria-label="Edit as" className="flex shrink-0 gap-0.5 border-b bg-card p-1.5">
+                {([["components", "Components", LayoutList], ["code", "Code", Code2]] as const).map(([id, name, Icon]) => (
+                  <Button key={id} variant="ghost" size="sm" aria-pressed={writing === id} className={`flex-1 ${writing === id ? "bg-accent text-foreground" : "text-muted-foreground"}`} onClick={() => setUi({ writing: id })}>
+                    <Icon /> {name}
+                    {id === "code" && problems.length > 0 && <span aria-label={`${problems.length} problems`} className="rounded-full bg-destructive/15 px-1.5 text-xs text-destructive">{problems.length}</span>}
+                  </Button>
+                ))}
+              </div>
+              {writing === "components" && <div className="min-h-0 flex-1"><ComponentsPanel key={doc.id} diagram={diagram} selection={selection} onSelect={choose} actions={actions} /></div>}
+              {/* Stays, so that it keeps its place and its undo steps. */}
+              <div className={`min-h-0 flex-1 ${writing === "code" ? "" : "hidden"}`}>
             <CodeEditor
               key={doc.id}
               ref={editor}
@@ -374,6 +388,8 @@ function Studio() {
                 choose(at ? { kind: "node", id: at.id, quiet: true } : null);
               }}
             />
+              </div>
+            </div>
             )
           }
           preview={

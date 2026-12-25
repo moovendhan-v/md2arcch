@@ -6,8 +6,12 @@ import type { Library } from "@/data/services";
 export type Tab = "workspaces" | "services" | "icons";
 export type View = "code" | "split" | "diagram";
 
+/** The code as components to click, or as text. */
+export type Writing = "components" | "code";
+
 interface Ui {
   view: View;
+  writing: Writing;
   /** Editor width in split view, in percent. */
   split: number;
   sidebar: boolean;
@@ -24,13 +28,14 @@ interface Ui {
   setSplit(split: number): void;
   setSidebar(open: boolean): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "tab" | "provider" | "welcomed" | "repos">>): void;
+  set(change: Partial<Pick<Ui, "tab" | "writing" | "provider" | "welcomed" | "repos">>): void;
 }
 
 export const useUi = create<Ui>()(
   persist(
     (set) => ({
       view: "diagram",
+      writing: "components",
       split: 34,
       sidebar: true,
       tab: "services",
@@ -38,7 +43,8 @@ export const useUi = create<Ui>()(
       repos: [],
       welcomed: false,
       tipsSeen: false,
-      setView: (view) => set({ view }),
+      // Whoever asks for the code gets the code; beside the diagram it stays as it was.
+      setView: (view) => set(view === "code" ? { view, writing: "code" } : { view }),
       setSplit: (split) => set({ split: Math.min(70, Math.max(20, split)) }),
       setSidebar: (sidebar) => set({ sidebar }),
       hideTips: () => set({ tipsSeen: true }),
