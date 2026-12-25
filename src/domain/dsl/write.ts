@@ -14,9 +14,12 @@ export function write(d: Diagram): string {
   if (d.title) out.push(`title ${clean(d.title)}`);
   out.push(`direction ${d.direction}`, "");
 
+  const declare = (n: DiagramGroup & { shape?: string }) => {
+    const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`].filter(Boolean).join(", ");
+    return `${n.id} "${clean(n.label)}"${attrs ? ` [${attrs}]` : ""}`;
+  };
   const node = (n: DiagramNode, pad: string) => {
-    const attrs = [n.icon && `icon: ${n.icon}`, n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`].filter(Boolean).join(", ");
-    const head = `${n.id} "${clean(n.label)}"${attrs ? ` [${attrs}]` : ""}`;
+    const head = declare(n);
     if (!n.fields) return void out.push(pad + head);
     out.push(`${pad}entity ${head} {`);
     for (const f of n.fields) out.push(`${pad}  ${[f.name, f.type, ...f.flags].join(" ")}`.trimEnd());
@@ -24,7 +27,7 @@ export function write(d: Diagram): string {
   };
   const level = (parent: string | undefined, pad: string) => {
     for (const g of d.groups.filter((g: DiagramGroup) => g.parent === parent)) {
-      out.push(`${pad}group ${g.id} "${clean(g.label)}" {`);
+      out.push(`${pad}group ${declare(g)} {`);
       level(g.id, `${pad}  `);
       out.push(`${pad}}`);
     }

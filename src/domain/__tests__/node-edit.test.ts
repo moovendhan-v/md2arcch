@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "@/domain/dsl/parse";
-import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveNode, nameNode, removeNode, setDirection, ungroup } from "@/domain/editor/node-edit";
+import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, removeNode, setDirection, splitEdge, ungroup } from "@/domain/editor/node-edit";
 
 const node = (source: string, id: string) => parse(source).diagram.nodes.find((n) => n.id === id)!;
 
@@ -67,7 +67,7 @@ describe("canvas edits", () => {
   });
 
   it("wraps a node in a new group and names it", () => {
-    const added = addGroup("a -> b", "a");
+    const added = addGroup("a -> b", {}, { around: ["a"] });
     const named = nameNode(added.source, added.id, "Back end");
     expect(named.source).toBe('a -> b\ngroup back_end "Back end" {\n  a\n}\n');
     expect(parse(named.source).problems).toEqual([]);
@@ -99,9 +99,35 @@ describe("canvas edits", () => {
   });
 
   it("moves nodes between groups and dissolves a group", () => {
-    const out = moveNode(source, "a", null);
+    const out = moveTo(source, "a", null);
     expect(node(out, "a")).toMatchObject({ label: "A", parent: undefined });
-    expect(node(moveNode(out, "c", "g"), "c").parent).toBe("g");
+    expect(node(moveTo(out, "c", "g"), "c").parent).toBe("g");
     expect(ungroup(source, "g")).toBe('diagram architecture\n\na "A" # first\nb\nc\n\na -> b -> c : calls\n');
+  });
+
+  it("nests, wraps and removes groups", () => {
+    const vpc = addGroup(source, { label: "VPC", icon: "aws-vpc" }, { group: "g" });
+    expect(vpc.source).toContain('  group vpc "VPC" [icon: aws-vpc] {\n  }\n}');
+    const wrapped = addGroup(source, { label: "Subnet" }, { around: ["a", "b"] });
+    expect(node(wrapped.source, "a").parent).toBe("subnet");
+    expect(parse(wrapped.source).diagram.groups.find((g) => g.id === "subnet")?.parent).toBe("g");
+    expect(moveTo(wrapped.source, "g", "subnet")).toBe(wrapped.source);
+    expect(parse(moveTo(wrapped.source, "subnet", null)).diagram.groups.find((g) => g.id === "subnet")?.parent).toBeUndefined();
+    const left = parse(removeNode(wrapped.source, "g")).diagram;
+    expect([left.groups.length, left.nodes.map((n) => n.id), left.edges.length]).toEqual([0, ["c"], 0]);
+  });
+
+  it("puts a node in the middle of a connection", () => {
+    const { source: next, id } = splitEdge(source, 1, "architecture", { label: "Queue" });
+    expect(id).toBe("queue");
+    expect(edges(next)).toEqual(["a>b:calls", "b>queue:calls", "queue>c"]);
+    expect(node(splitEdge(source, 0, "architecture", { label: "Q" }).source, "q").parent).toBe("g");
+  });
+
+  it("duplicates a node where it is", () => {
+    const { source: next, id } = duplicateNode(source, "a");
+    expect(next).toContain('  a "A" # first\n  a_2 "A"\n');
+    expect(duplicateNode(next, id).id).toBe("a_3");
+    expect(duplicateNode("entity t {\n  id int\n}", "t").source).toBe('entity t {\n  id int\n}\nentity t_2 "t" {\n  id int\n}');
   });
 });

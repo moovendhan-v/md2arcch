@@ -33,3 +33,16 @@ export function readable(color: string, p: Palette): string {
   if (!/^#[0-9a-f]{6}$/i.test(color)) return p.accent;
   return Math.abs(luminance(color) - luminance(p.node)) < 0.12 ? p.text : color;
 }
+
+/** `color` laid over `base` at this strength, as one opaque colour. */
+export function tint(color: string | undefined, base: string, amount: number): string | null {
+  const read = (c: string) => {
+    const h = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c)?.slice(1).map((x) => x + x) ?? /^#(..)(..)(..)$/.exec(c)?.slice(1);
+    const v = h?.map((x) => parseInt(x, 16));
+    return v?.every((x) => !Number.isNaN(x)) ? v : null;
+  };
+  const top = color && read(color);
+  const under = read(base);
+  if (!top || !under) return null;
+  return `#${under.map((v, i) => Math.round(v + (top[i] - v) * amount).toString(16).padStart(2, "0")).join("")}`;
+}

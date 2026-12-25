@@ -1,7 +1,7 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from "elkjs/lib/elk-api";
 import type { Diagram } from "@/domain/dsl/types";
 import { clipToDiamond } from "./clip";
-import { nodeSize, textWidth } from "./size";
+import { groupHeader, nodeSize, textWidth } from "./size";
 import type { Point, Scene } from "./types";
 
 let elk: Promise<ELK> | null = null;
@@ -24,9 +24,9 @@ export async function layoutGraph(d: Diagram): Promise<Scene> {
       .map((g) => ({
         id: g.id,
         children: build(g.id),
-        width: textWidth(g.label) + 40,
-        height: 60,
-        layoutOptions: { ...spacing, "elk.padding": "[top=40,left=20,bottom=20,right=20]" },
+        width: Math.max(140, groupHeader(g) + 20),
+        height: 90,
+        layoutOptions: { ...spacing, "elk.padding": "[top=50,left=20,bottom=20,right=20]", "elk.nodeSize.constraints": "MINIMUM_SIZE", "elk.nodeSize.minimum": `(${Math.max(140, groupHeader(g) + 20)}, 90)` },
       })),
     ...d.nodes.filter((n) => n.parent === parent).map((n) => ({ id: n.id, ...nodeSize(n) })),
   ];

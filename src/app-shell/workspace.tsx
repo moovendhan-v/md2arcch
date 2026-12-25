@@ -6,7 +6,8 @@ import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Canvas } from "@/components/diagram/canvas";
-import { AddMenu } from "@/components/diagram/add-menu";
+import { ServicePalette } from "@/components/diagram/service-picker";
+import { serviceOf, type Service } from "@/data/services";
 import type { CanvasActions } from "@/components/diagram/selection-bar";
 import type { Selection } from "@/components/diagram/selection";
 import { EXPORTS, Header, type ExportFormat } from "@/components/shell/header";
@@ -14,12 +15,11 @@ import { Sidebar } from "@/components/shell/sidebar";
 import { Split } from "@/components/shell/split";
 import { Button } from "@/components/ui/button";
 import type { Direction } from "@/domain/dsl/types";
-import { addGroup, addNode, connect, editEdge, editGroup, editNode, moveNode, nameNode, removeNode, setDirection, ungroup } from "@/domain/editor/node-edit";
+import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, removeNode, setDirection, splitEdge, ungroup, type Look, type Place } from "@/domain/editor/node-edit";
 import { PALETTES } from "@/domain/render/palette";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
 import { CommandMenu, type Command } from "@/features/command/command-menu";
 import { CodeEditor, type EditorHandle } from "@/features/editor/code-editor";
-import { IconDialog } from "@/features/editor/icon-dialog";
 import { download, toPng, toSvg } from "@/features/export/export";
 import { CommitDialog } from "@/features/github/commit-dialog";
 import { OpenDialog } from "@/features/github/open-dialog";
@@ -62,13 +62,13 @@ function Skeleton() {
   );
 }
 
-type DialogName = "new" | "analyze" | "open" | "commit" | "command" | "help" | "icon";
+type DialogName = "new" | "analyze" | "open" | "commit" | "command" | "help";
 
 function Studio() {
   const doc = useDocuments(selectActive);
   const docs = useDocuments((s) => s.docs);
   const { setSource, select } = useDocuments.getState();
-  const { view, setView, sidebar, setSidebar, tipsSeen, hideTips } = useUi();
+  const { view, setView, sidebar, setSidebar, tipsSeen, hideTips, provider, welcomed, set: setUi } = useUi();
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
   const phone = useMedia("(max-width: 767px)");
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
@@ -79,8 +79,14 @@ function Studio() {
   const palette = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
   const content = useRef<SVGGElement>(null);
   const editor = useRef<EditorHandle>(null);
-  const [dialog, setDialog] = useState<DialogName | null>(null);
-  const toggle = (name: DialogName) => (open: boolean) => setDialog(open ? name : null);
+  // A new visitor chooses what to start from.
+  const [welcome, setWelcome] = useState(!welcomed);
+  const [dialog, setDialog] = useState<DialogName | null>(welcomed ? null : "new");
+  useEffect(() => setUi({ welcomed: true }), [setUi]);
+  const toggle = (name: DialogName) => (open: boolean) => {
+    if (!open) setWelcome(false);
+    setDialog(open ? name : null);
+  };
   const [drawer, setDrawer] = useState(false);
 
   // What is selected and what is being named belong to one document.
@@ -89,7 +95,7 @@ function Studio() {
   const selection = mine?.selection ?? null;
   const choose = (next: Selection | null) => setPicked(next && { doc: doc.id, selection: next });
   const selectedNode = selection?.kind === "node" ? scene?.nodes.find((n) => n.id === selection.id) : undefined;
-  const marked = selection && selection.kind !== "edge" ? (selection.kind === "node" ? selectedNode : scene?.groups.find((g) => g.id === selection.id))?.line : undefined;
+  const marked = selection?.kind === "node" || selection?.kind === "group" ? (selection.kind === "node" ? selectedNode : scene?.groups.find((g) => g.id === selection.id))?.line : undefined;
 
   // The first layout of a document arrives after it is selected.
   const [shown, setShown] = useState({ scene, id: "", kind: diagram.kind });
@@ -103,15 +109,48 @@ function Studio() {
     breakStep();
     setSource(next);
   };
-  /** Select something just added and ask for its name. */
-  const added = (kind: "node" | "group", r: { source: string; id: string }) => {
+  /** Select something just added; a placeholder name is asked for at once. */
+  const added = (kind: "node" | "group", r: { source: string; id: string }, name = false) => {
     change(r.source);
-    setPicked({ doc: doc.id, selection: { kind, id: r.id }, naming: r.id, fresh: true });
+    setPicked({ doc: doc.id, selection: { kind, id: r.id }, ...(name ? { naming: r.id, fresh: true } : {}) });
   };
+  const lookOf = (s: Service): Look => ({ label: s.name, icon: s.icon, shape: s.shape, color: s.color });
+  const place = (s: Service, at: Place) =>
+    s.boundary ? addGroup(doc.source, lookOf(s), { group: at.group }) : addNode(doc.source, diagram.kind, lookOf(s), at);
+  const wrap = (ids: string[], s: Service) => added("group", addGroup(doc.source, lookOf(s), { around: ids }), s.unnamed);
+
+  /** A click in the palette. What is selected decides where it goes, and stays selected to add more. */
+  const fromPalette = (s: Service) => {
+    setDrawer(false);
+    if (view === "code") setView("split");
+    const sel = selection?.kind === "node" && selection.quiet ? null : selection;
+    if (s.boundary && (sel?.kind === "node" || sel?.kind === "many")) return wrap(sel.kind === "node" ? [sel.id] : sel.ids, s);
+    if (sel?.kind === "edge") return actions.insert(sel.index, s);
+    const at: Place = sel?.kind === "node" ? { from: sel.id } : sel?.kind === "group" ? { group: sel.id } : {};
+    const r = place(s, at);
+    if (s.boundary || s.unnamed) return added(s.boundary ? "group" : "node", r, s.unnamed);
+    change(r.source);
+    if (!sel || sel.kind === "many") choose({ kind: "node", id: r.id, quiet: true });
+  };
+  const hint = ((): string => {
+    const name = selection?.kind === "node" && !selection.quiet ? selectedNode?.label : selection?.kind === "group" ? scene?.groups.find((g) => g.id === selection.id)?.label : undefined;
+    if (selection?.kind === "edge") return "Click a service to insert it into the connection.";
+    if (selection?.kind === "many") return "Click a boundary to draw it around the selection.";
+    if (name) return selection?.kind === "group" ? `Click to add inside ${name}.` : `Click to add after ${name}.`;
+    return phone ? "Tap to add." : "Click to add, or drag onto the diagram.";
+  })();
 
   const actions: CanvasActions = {
-    add: (look, from) => added("node", addNode(doc.source, diagram.kind, look, { from, group: !from && selection?.kind === "group" ? selection.id : undefined })),
-    addGroup: (around) => added("group", addGroup(doc.source, around)),
+    add: (s, at) => added(s.boundary ? "group" : "node", place(s, at), s.unnamed),
+    insert: (index, s) => added("node", splitEdge(doc.source, index, diagram.kind, lookOf(s)), s.unnamed),
+    replace: (id, s) => {
+      const node = scene?.nodes.find((n) => n.id === id);
+      // Keep a name the user gave; a service's own name follows the service.
+      const own = !node || node.label === serviceOf(node.icon)?.name;
+      change(editNode(doc.source, id, { icon: s.icon, shape: s.shape ?? (s.provider === "general" ? undefined : "box"), ...(own ? { label: s.name } : {}) }));
+    },
+    wrap,
+    duplicate: (id) => added("node", duplicateNode(doc.source, id)),
     connect: (from, to) => {
       change(connect(doc.source, from, to));
       choose({ kind: "edge", index: diagram.edges.length });
@@ -128,16 +167,20 @@ function Studio() {
       }
       change(kind === "group" ? editGroup(doc.source, id, { label }) : editNode(doc.source, id, { label }));
     },
-    style: (s, look) => s.kind !== "edge" && change(s.kind === "group" ? editGroup(doc.source, s.id, look) : editNode(doc.source, s.id, look)),
-    moveTo: (id, group) => change(moveNode(doc.source, id, group)),
+    style: (s, look) => {
+      if (s.kind === "group") change(editGroup(doc.source, s.id, look));
+      else if (s.kind !== "edge") change((s.kind === "many" ? s.ids : [s.id]).reduce((text, id) => editNode(text, id, look), doc.source));
+    },
+    moveTo: (id, group) => change(moveTo(doc.source, id, group)),
     edge: (index, look) => change(editEdge(doc.source, index, look)),
-    remove: (s) => {
-      change(s.kind === "edge" ? editEdge(doc.source, s.index, null) : s.kind === "group" ? ungroup(doc.source, s.id) : removeNode(doc.source, s.id));
+    remove: (s, deep) => {
+      if (s.kind === "edge") change(editEdge(doc.source, s.index, null));
+      else if (s.kind === "group" && !deep) change(ungroup(doc.source, s.id));
+      else change((s.kind === "many" ? s.ids : [s.id]).reduce(removeNode, doc.source));
       choose(null);
     },
-    pickIcon: () => setDialog("icon"),
     showCode: (s) => {
-      const line = s.kind !== "edge" && (scene?.nodes.find((n) => n.id === s.id) ?? scene?.groups.find((g) => g.id === s.id))?.line;
+      const line = (s.kind === "node" || s.kind === "group") && (scene?.nodes.find((n) => n.id === s.id) ?? scene?.groups.find((g) => g.id === s.id))?.line;
       if (line) showLine(line);
     },
   };
@@ -233,7 +276,7 @@ function Studio() {
       />
       {signedIn && doc.link && <SyncBar key={doc.id} doc={doc} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
       <div className="relative flex min-h-0 flex-1">
-        <Sidebar open={drawer} onClose={() => setDrawer(false)} onNew={() => setDialog("new")} />
+        <Sidebar open={drawer} onClose={() => setDrawer(false)} onNew={() => setDialog("new")} services={<ServicePalette key={diagram.kind} kind={diagram.kind} hint={hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} />} />
         <Split
           editor={
             <CodeEditor
@@ -276,20 +319,11 @@ function Studio() {
                 actions={actions}
                 history={{ undo: steps?.past.length ? undo : undefined, redo: steps?.future.length ? redo : undefined }}
               >
-                <AddMenu
-                  kind={diagram.kind}
-                  onAdd={(look) => actions.add(look)}
-                  onGroup={() => actions.addGroup()}
-                  onIcons={() => {
-                    if (selection?.kind === "node") choose(null);
-                    setDialog("icon");
-                  }}
-                />
-                {!scene.nodes.length && (
+                {!scene.nodes.length && !scene.groups.length && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
                     <p className="font-medium">Nothing here yet</p>
-                    <p className="text-sm text-muted-foreground">Use Add to place your first node, or start from a template.</p>
-                    <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => setDialog("new")}>Choose a template</Button>
+                    <p className="text-sm text-muted-foreground">{phone ? "Tap Add to place your first service." : "Drag a service here, or press / to search."}</p>
+                    <Button variant="outline" size="sm" className="pointer-events-auto" onClick={() => setDialog("new")}>Browse samples</Button>
                   </div>
                 )}
                 {problems.length > 0 && view === "diagram" && (
@@ -299,7 +333,7 @@ function Studio() {
                 )}
                 {!tipsSeen && !selection && scene.nodes.length > 0 && (
                   <div className="absolute bottom-16 left-1/2 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover py-1 pr-1 pl-3 text-xs text-muted-foreground shadow-md">
-                    <span>{phone ? "Tap a node to edit it. Drag its + to connect." : "Click a node to edit it. Double-click to rename. Drag its + to connect."}</span>
+                    <span>{phone ? "Tap a node to edit it. Drag its + to connect." : "Click to edit. Drag a + to connect. Drag a node into another boundary."}</span>
                     <Button variant="ghost" size="icon-xs" aria-label="Hide tip" onClick={hideTips}><X /></Button>
                   </div>
                 )}
@@ -308,26 +342,12 @@ function Studio() {
           }
         />
       </div>
-      <NewDialog open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} />
+      <NewDialog welcome={welcome} open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} />
       <AnalyzeDialog open={dialog === "analyze"} onOpenChange={toggle("analyze")} />
       <OpenDialog open={dialog === "open"} onOpenChange={toggle("open")} />
       {dialog === "commit" && <CommitDialog doc={doc} pull={sync.pull} onClose={() => setDialog(null)} />}
       <CommandMenu open={dialog === "command"} onOpenChange={toggle("command")} commands={commands} />
       <HelpDialog open={dialog === "help"} onOpenChange={toggle("help")} />
-      <IconDialog
-        open={dialog === "icon"}
-        onOpenChange={toggle("icon")}
-        about={selectedNode ? `Choose an icon for ${selectedNode.label}.` : "Choose an icon to add a node with it."}
-        onPick={(icon) => {
-          setDialog(null);
-          if (selectedNode) change(editNode(doc.source, selectedNode.id, { icon }));
-          else {
-            const name = icon.replace(/^(aws|azure|gcp|k8s)-/, "").replaceAll("-", " ");
-            // After the dialog has handed focus back.
-            setTimeout(() => actions.add({ icon, label: name[0].toUpperCase() + name.slice(1) }), 50);
-          }
-        }}
-      />
     </div>
   );
 }

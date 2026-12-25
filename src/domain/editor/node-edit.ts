@@ -21,6 +21,9 @@ const append = (source: string, text: string) => `${source.replace(/\s*$/, "")}\
 const find = (lines: Line[], id: string, group = false) =>
   lines.findIndex((l) => "id" in l && l.id === id && (l.kind === "group") === group);
 
+/** Where a node or a group is declared. */
+const locate = (lines: Line[], id: string) => lines.findIndex((l) => "id" in l && l.id === id);
+
 function write(d: Pick<Declared, "kind" | "id" | "label" | "attrs">): string {
   return [
     d.kind !== "node" && d.kind,
@@ -55,7 +58,7 @@ function edit(source: string, id: string, look: Look, group: boolean): string {
 
 /** A node that only appears in connections gets a declaration of its own at the end. */
 export const editNode = (source: string, id: string, look: Look) => edit(source, id, look, false);
-export const editGroup = (source: string, id: string, look: Pick<Look, "label" | "color">) => edit(source, id, look, true);
+export const editGroup = (source: string, id: string, look: Pick<Look, "label" | "icon" | "color">) => edit(source, id, look, true);
 
 function ids(lines: Line[]): Set<string> {
   return new Set(lines.flatMap((l) => ("id" in l ? [l.id] : l.kind === "edge" ? l.ids : [])));
@@ -71,33 +74,82 @@ function freeId(taken: Set<string>, label: string): string {
   return id;
 }
 
+/** Put lines inside a group, before its closing brace; at the end of the text without one. */
+function insert(source: string, text: string[], group?: string): string {
+  const scanned = scan(source);
+  const at = group ? find(scanned, group, true) : -1;
+  if (at < 0 || (scanned[at] as Declared).end === at) return append(source, text.join("\n"));
+  const lines = source.split("\n");
+  const pad = `${indentOf(lines[at])}  `;
+  return lines.toSpliced((scanned[at] as Declared).end, 0, ...text.map((t) => (t ? pad + t : t))).join("\n");
+}
+
+export interface Place {
+  group?: string;
+  /** Connect it from this node. */
+  from?: string;
+}
+
 /** Add a node: inside a group, right after the node it comes from, or at the end. */
-export function addNode(source: string, kind: DiagramKind, look: Look, place: { group?: string; from?: string } = {}): { source: string; id: string } {
+export function addNode(source: string, kind: DiagramKind, look: Look, place: Place = {}): { source: string; id: string } {
   const scanned = scan(source);
   const label = clean(look.label ?? "") || "New node";
   const id = freeId(ids(scanned), label);
   const own = write({ kind: kind === "erd" ? "entity" : "node", id, label, attrs: restyle([], look) });
   const text = kind === "erd" ? [own, "  id uuid pk", "}"] : [own];
-  const lines = source.split("\n");
 
-  const group = place.group ? find(scanned, place.group, true) : -1;
   const from = place.from ? find(scanned, place.from) : -1;
   let next: string;
-  if (group >= 0 && (scanned[group] as Declared).end > group) {
-    const pad = `${indentOf(lines[group])}  `;
-    next = lines.toSpliced((scanned[group] as Declared).end, 0, ...text.map((t) => pad + t)).join("\n");
-  } else if (from >= 0) {
+  if (!place.group && from >= 0) {
+    const lines = source.split("\n");
     const pad = indentOf(lines[from]);
     next = lines.toSpliced((scanned[from] as Declared).end + 1, 0, ...text.map((t) => pad + t)).join("\n");
-  } else next = append(source, text.join("\n"));
+  } else next = insert(source, text, place.group);
   return { source: place.from ? connect(next, place.from, id) : next, id };
 }
 
-/** Add an empty group, or one around a node. */
-export function addGroup(source: string, node?: string): { source: string; id: string } {
-  const id = freeId(ids(scan(source)), "New group");
-  const next = append(source, `group ${id} "New group" {\n}`);
-  return { source: node ? moveNode(next, node, id) : next, id };
+/** Add a node in the middle of a connection. */
+export function splitEdge(source: string, index: number, kind: DiagramKind, look: Look): { source: string; id: string } {
+  const edge = edgeAt(source, index);
+  if (!edge) return addNode(source, kind, look);
+  const added = addNode(source, kind, look, { group: parentOf(source, edge.to) ?? undefined });
+  // Declaring the node may have moved lines, but not the order of the connections.
+  return { source: editEdge(added.source, index, { via: added.id }), id: added.id };
+}
+
+function edgeAt(source: string, index: number): { from: string; to: string } | undefined {
+  return scan(source)
+    .flatMap((l) => (l.kind === "edge" ? l.arrows.map((_, i) => ({ from: l.ids[i], to: l.ids[i + 1] })) : []))
+    .at(index);
+}
+
+/** The group something is declared in. */
+export function parentOf(source: string, id: string): string | null {
+  const d = scan(source).find((l) => "id" in l && l.id === id);
+  return (d as Declared | undefined)?.parent ?? null;
+}
+
+/** Copy a node, without its connections. */
+export function duplicateNode(source: string, id: string): { source: string; id: string } {
+  const scanned = scan(source);
+  const at = find(scanned, id);
+  const next = freeId(ids(scanned), id.replace(/_\d+$/, ""));
+  if (at < 0) return { source: append(source, write({ kind: "node", id: next, label: id, attrs: [] })), id: next };
+  const d = scanned[at] as Declared;
+  const lines = source.split("\n");
+  const copy = [indentOf(lines[at]) + write({ ...d, id: next, label: d.label ?? id }), ...lines.slice(at + 1, d.end + 1)];
+  return { source: lines.toSpliced(d.end + 1, 0, ...copy).join("\n"), id: next };
+}
+
+/** Add an empty group in another one, or a group around some nodes and groups. */
+export function addGroup(source: string, look: Look, place: { group?: string; around?: string[] } = {}): { source: string; id: string } {
+  const label = clean(look.label ?? "") || "New group";
+  const id = freeId(ids(scan(source)), label);
+  const around = place.around ?? [];
+  const parents = new Set(around.map((n) => parentOf(source, n)));
+  const parent = around.length ? (parents.size === 1 ? ([...parents][0] ?? undefined) : undefined) : place.group;
+  const head = write({ kind: "group", id, label, attrs: restyle([], look) });
+  return { source: around.reduce((s, n) => moveTo(s, n, id), insert(source, [head, "}"], parent)), id };
 }
 
 export function connect(source: string, from: string, to: string): string {
@@ -139,37 +191,41 @@ function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolea
 }
 
 /** Declare the nodes that were only named in a connection that is now gone. */
-function keepNodes(before: string, after: string, except?: string): string {
+function keepNodes(before: string, after: string, except: string[] = []): string {
   const left = ids(scan(after));
-  const lost = [...ids(scan(before))].filter((id) => id !== except && !left.has(id));
+  const lost = [...ids(scan(before))].filter((id) => !except.includes(id) && !left.has(id));
   return lost.reduce(append, after);
 }
 
-function withoutEdges(source: string, id: string): string {
+function withoutEdges(source: string, gone: string[]): string {
   const scanned = scan(source);
+  const has = (id: string) => gone.includes(id);
   const next = source
     .split("\n")
     .flatMap((raw, i) => {
       const l = scanned[i];
-      if (l.kind !== "edge" || !l.ids.includes(id)) return [raw];
-      const kept = cut(l, (k) => l.ids[k] === id || l.ids[k + 1] === id);
+      if (l.kind !== "edge" || !l.ids.some(has)) return [raw];
+      const kept = cut(l, (k) => has(l.ids[k]) || has(l.ids[k + 1]));
       return kept.map((t, k) => indentOf(raw) + t + (k === 0 ? commentOf(raw) : ""));
     })
     .join("\n");
-  return keepNodes(source, next, id);
+  return keepNodes(source, next, gone);
 }
 
-/** Remove a node and its connections. */
+/** Remove a node, or a group and all that is in it, with the connections. */
 export function removeNode(source: string, id: string): string {
-  const next = withoutEdges(source, id);
+  const before = scan(source);
+  const start = locate(before, id);
+  const inside = start < 0 ? [] : before.slice(start, (before[start] as Declared).end + 1).flatMap((l) => ("id" in l ? [l.id] : []));
+  const next = withoutEdges(source, [id, ...inside]);
   const scanned = scan(next);
-  const at = find(scanned, id);
+  const at = locate(scanned, id);
   return at < 0 ? next : next.split("\n").toSpliced(at, (scanned[at] as Declared).end - at + 1).join("\n");
 }
 
 /** Remove a group but keep what is in it. */
 export function ungroup(source: string, id: string): string {
-  const next = withoutEdges(source, id);
+  const next = withoutEdges(source, [id]);
   const scanned = scan(next);
   const at = find(scanned, id, true);
   if (at < 0) return next;
@@ -180,36 +236,33 @@ export function ungroup(source: string, id: string): string {
     .join("\n");
 }
 
-/** Move a node into a group, or out of any with null. */
-export function moveNode(source: string, id: string, group: string | null): string {
+/** Move a node or group into a group, or out of any with null. */
+export function moveTo(source: string, id: string, group: string | null): string {
   let next = source;
-  if (find(scan(next), id) < 0) next = append(next, id);
+  if (locate(scan(next), id) < 0) next = append(next, id);
   const scanned = scan(next);
-  const at = find(scanned, id);
+  const at = locate(scanned, id);
   const d = scanned[at] as Declared;
-  if ((d.parent ?? null) === group) return source;
+  const into = group === null ? -1 : find(scanned, group, true);
+  // Nothing to do, or a group would end up inside itself.
+  if ((d.parent ?? null) === group || (into >= at && into <= d.end)) return source;
   const lines = next.split("\n");
   const pad = indentOf(lines[at]).length;
   const block = lines.slice(at, d.end + 1).map((l) => l.slice(Math.min(pad, indentOf(l).length)));
   const rest = lines.toSpliced(at, block.length).join("\n");
-  if (group === null) {
-    // Above the outermost group it was in, where the other loose nodes usually are.
-    let top = d;
-    while (top.parent) top = scanned[find(scanned, top.parent, true)] as Declared;
-    return rest.split("\n").toSpliced(scanned.indexOf(top), 0, ...block).join("\n");
-  }
-  const after = scan(rest);
-  const target = find(after, group, true);
-  if (target < 0) return source;
-  const out = rest.split("\n");
-  const inner = `${indentOf(out[target])}  `;
-  return out.toSpliced((after[target] as Declared).end, 0, ...block.map((l) => inner + l)).join("\n");
+  if (group !== null) return into < 0 ? source : insert(rest, block, group);
+  // Above the outermost group it was in, where the other loose nodes usually are.
+  let top = d;
+  while (top.parent) top = scanned[find(scanned, top.parent, true)] as Declared;
+  return rest.split("\n").toSpliced(scanned.indexOf(top), 0, ...block).join("\n");
 }
 
 export interface EdgeLook {
   label?: string;
   arrow?: "->" | "-->" | "<->";
   reverse?: boolean;
+  /** Lead it through this node. */
+  via?: string;
 }
 
 /** Change (or with null remove) the connection at this position in the diagram. */
@@ -227,7 +280,11 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label)] : [];
     const pair = l.ids.slice(at, at + 2);
     if (look?.reverse) pair.reverse();
-    const own = look ? [writeEdge(pair, [look.arrow ?? l.arrows[at]], look.label === undefined ? l.label : clean(look.label) || undefined)] : [];
+    const arrow = look?.arrow ?? l.arrows[at];
+    // The label stays on the first half.
+    const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow])] : [];
+    if (look?.via) pair[1] = look.via;
+    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined), ...rest] : [];
     const text = [...before, ...own, ...after];
     const next = lines.toSpliced(i, 1, ...text.map((t, k) => indentOf(lines[i]) + t + (k === 0 ? commentOf(lines[i]) : ""))).join("\n");
     return keepNodes(source, next);

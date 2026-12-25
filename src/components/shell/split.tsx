@@ -41,7 +41,7 @@ export function Split({ editor, preview }: { editor: ReactNode; preview: ReactNo
           }}
           onPointerUp={() => (dragging.current = false)}
           onPointerCancel={() => (dragging.current = false)}
-          onDoubleClick={() => setSplit(36)}
+          onDoubleClick={() => setSplit(34)}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") setSplit(split - 2);
             if (e.key === "ArrowRight") setSplit(split + 2);
