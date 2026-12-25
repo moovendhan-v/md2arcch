@@ -114,6 +114,8 @@ Diagrams are kept in this browser until you save them to a repository of yours.
 - `.arch` files from earlier versions still open and save. Adding a page to one makes a new Markdown file.
 - The bar above the editor shows when the file changed on GitHub. **Pull** takes the new version;
   **Resolve** shows a diff when you also have local edits.
+- A link opens a file: `/?repo=owner/name&file=docs/architecture/shop.md`. Add `&picture=shop.checkout.svg` for the
+  page that picture shows, and `&branch=` for another branch than the default one.
 - After a merge or close, **Switch to** the target branch carries on from there.
 
 ## The language
