@@ -71,7 +71,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write # the tag and release
-      id-token: write # proves to npm that this workflow is publishing
+      id-token: write # signs in to npm as this workflow, so there is no token to store
     env:
       VERSION: ${{ needs.build.outputs.version }}
     steps:
@@ -84,9 +84,6 @@ jobs:
           name: package
       - name: Publish to npm
         if: needs.build.outputs.published == 'false'
-        env:
-          # Only for the first version: npm needs the package to exist before it can trust this workflow.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           case "$VERSION" in *-*) tag=next ;; *) tag=latest ;; esac
           npm publish "./md2arch-mcp-$VERSION.tgz" --access public --provenance --tag "$tag"

@@ -87,15 +87,14 @@ The browser and the agent must be on the same computer, so agents that run in th
 Raise `version` in `packages/mcp/package.json` and merge to `main`. The **Publish md2arch-mcp** workflow tests it,
 publishes it to npm, and adds the `mcp-v<version>` tag and a GitHub release. Pushing that tag yourself works too.
 
-Set up once:
+It signs in to npm with OpenID Connect, so no token is stored anywhere. Set up once, on your computer:
 
-1. On npmjs.com create a granular access token: **Read and write (publish and stage)**, all packages, bypass two-factor
-   authentication, shortest expiry. Save it in GitHub under **Settings → Secrets and variables → Actions** as `NPM_TOKEN`.
-2. Under **Actions → Publish md2arch-mcp**, choose **Run workflow** on `main`. This publishes the first version.
-3. On npmjs.com open the package's **Settings → Trusted Publisher → GitHub Actions**: user `moovendhan-v`, repository
-   `md2arcch`, workflow `publish.yml`, and allow `npm publish`.
-4. Delete the token in both places. npm stops accepting tokens for direct publishing in January 2027; the trusted
-   publisher needs none.
+1. Publish the first version by hand, because npm can only trust a workflow for a package that exists: `npm ci`,
+   `npm login`, then `npm publish` in `packages/mcp`.
+2. Let this repository publish it (needs two-factor authentication on your npm account):
+   `npx npm@^11.15.0 trust github md2arch-mcp --file publish.yml --repo moovendhan-v/md2arcch --allow-publish`
+3. Release the next version through the workflow within 2 days, or npm drops the authorization and step 2 must be
+   repeated.
 
 ## Editor
 
