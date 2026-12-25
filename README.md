@@ -82,8 +82,20 @@ are signed in. For UTCP, run
 
 The browser and the agent must be on the same computer, so agents that run in the cloud cannot connect.
 
-To publish a version, raise the number in `packages/mcp/package.json`, then in `packages/mcp` run `npm publish`.
-It is bundled into one file, with nothing else to install.
+### Publishing `md2arch-mcp`
+
+Raise `version` in `packages/mcp/package.json` and merge to `main`. The **Publish md2arch-mcp** workflow tests it,
+publishes it to npm, and adds the `mcp-v<version>` tag and a GitHub release. Pushing that tag yourself works too.
+
+Set up once:
+
+1. On npmjs.com create a granular access token: **Read and write (publish and stage)**, all packages, bypass two-factor
+   authentication, shortest expiry. Save it in GitHub under **Settings → Secrets and variables → Actions** as `NPM_TOKEN`.
+2. Under **Actions → Publish md2arch-mcp**, choose **Run workflow** on `main`. This publishes the first version.
+3. On npmjs.com open the package's **Settings → Trusted Publisher → GitHub Actions**: user `moovendhan-v`, repository
+   `md2arcch`, workflow `publish.yml`, and allow `npm publish`.
+4. Delete the token in both places. npm stops accepting tokens for direct publishing in January 2027; the trusted
+   publisher needs none.
 
 ## Editor
 
