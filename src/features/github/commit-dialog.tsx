@@ -14,6 +14,7 @@ import { useIcons } from "@/stores/icons";
 import { FOLDER, isLegacy, picturePaths, slugOf, withPictures, writeBook } from "@/domain/workspace/markdown";
 import { api, ApiError, type PullState } from "@/services/api";
 import { pagesIn, repoOf, useDocuments, type Space } from "@/stores/documents";
+import { placesFor } from "./file-link";
 import { DiffView } from "./diff-view";
 
 /** Mounted only while open, so the fields start from the current workspace. */
@@ -89,7 +90,18 @@ export function CommitDialog({ space, pull, suggested, onClose }: { space: Space
       const url = r.pull?.url ?? r.url;
       const view = { label: "View", onClick: () => window.open(url, "_blank", "noopener") };
       if (r.pullError) toast.warning(`Committed to ${branch}, but no pull request: ${r.pullError}`, { action: view });
-      else toast.success(r.pull ? `Pull request #${r.pull.number} ${updating ? "updated" : "opened"}` : "Saved to GitHub", { action: view });
+      else if (r.pull) toast.success(`Pull request #${r.pull.number} ${updating ? "updated" : "opened"}`, { action: view });
+      // The other apps look on the default branch.
+      else if (picture && !legacy && branch === repos.data?.find((x) => x.name === repo)?.branch) {
+        const shown = pages.findIndex((p) => p.id === now.activeId);
+        const to = placesFor(location, repo, paths[Math.max(0, shown)]);
+        const use = "font-medium text-foreground underline underline-offset-2";
+        toast.success("Saved to GitHub", {
+          description: <>Use it in a <a className={use} href={to.deck} target="_blank" rel="noopener">new deck</a> or a <a className={use} href={to.document} target="_blank" rel="noopener">new document</a>.</>,
+          duration: 15_000,
+          action: view,
+        });
+      } else toast.success("Saved to GitHub", { action: view });
       onClose();
     },
   });

@@ -56,7 +56,7 @@ export function TargetPicker({ target, onTarget }: { target: Target; onTarget(t:
   const spaces = useDocuments((s) => s.spaces);
   const space = useDocuments(selectSpace);
   const pinned = useUi((s) => s.repos);
-  const repos = [...new Set([...pinned, ...spaces.flatMap((s) => repoOf(s) ?? [])])].sort();
+  const repos = [...new Set([...pinned, ...spaces.flatMap((s) => repoOf(s) ?? []), ...(target.repo ? [target.repo] : [])])].sort();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div role="group" aria-label="Create" className="flex min-w-0 rounded-lg bg-muted p-0.5">
