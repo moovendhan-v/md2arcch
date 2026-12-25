@@ -1,77 +1,111 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FolderGit2, GitCommitHorizontal, LogOut, Moon, Plus, Sparkles, Sun } from "lucide-react";
+import { Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plus, Search, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { TEMPLATES } from "@/data/templates";
 import { api } from "@/services/api";
 import { selectActive, useDocuments } from "@/stores/documents";
+import { ViewSwitch } from "./view-switch";
 
 interface Props {
+  onMenu(): void;
+  onSearch(): void;
+  onNew(): void;
   onAnalyze(): void;
   onOpen(): void;
   onCommit(): void;
-  onExport(format: "svg" | "png"): void;
+  onTheme(): void;
+  onExport(format: ExportFormat): void;
 }
 
-export function Header({ onAnalyze, onOpen, onCommit, onExport }: Props) {
+export type ExportFormat = "png" | "svg" | "copy" | "source";
+
+export const EXPORTS: [ExportFormat, string][] = [
+  ["png", "Download PNG"],
+  ["svg", "Download SVG"],
+  ["copy", "Copy image"],
+  ["source", "Download source (.arch)"],
+];
+
+export function Header({ onMenu, onSearch, onNew, onAnalyze, onOpen, onCommit, onTheme, onExport }: Props) {
   const doc = useDocuments(selectActive);
-  const { add, rename } = useDocuments.getState();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { rename } = useDocuments.getState();
+  const { resolvedTheme } = useTheme();
   const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
   const user = me.data?.user;
+  const signOut = () => void api.logout().then(() => client.resetQueries());
 
   return (
-    <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-      <strong className="mr-1 text-sm">md2arch</strong>
-      <Input aria-label="Document name" className="h-8 w-48" value={doc.name} onChange={(e) => rename(doc.id, e.target.value)} />
+    <header className="flex flex-wrap items-center gap-2 border-b bg-background px-2 py-2 sm:px-3">
+      <Button variant="ghost" size="icon-sm" aria-label="Show or hide diagrams" title="Diagrams" onClick={onMenu}><Menu /></Button>
+      <strong className="text-sm max-sm:hidden">md2arch</strong>
+      <span aria-hidden className="h-5 w-px bg-border max-sm:hidden" />
+      <Input
+        aria-label="Document name"
+        className="h-8 min-w-0 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input md:max-w-56"
+        value={doc.name}
+        onChange={(e) => rename(doc.id, e.target.value)}
+      />
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm"><Plus /> New</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {TEMPLATES.map((t) => (
-            <DropdownMenuItem key={t.id} onSelect={() => add({ name: t.name, source: t.source })}>{t.name}</DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button variant="outline" size="sm" onClick={onAnalyze}><Sparkles /> From repo</Button>
+      <ViewSwitch className="max-md:order-last max-md:w-full md:mx-auto" />
 
-      <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-1.5">
+        <Button variant="outline" size="sm" className="text-muted-foreground max-lg:hidden" onClick={onSearch}>
+          <Search /> Search <kbd className="rounded border bg-muted px-1 text-[10px]">Ctrl K</kbd>
+        </Button>
+        <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onAnalyze}><Sparkles /> From repo</Button>
+        <Button size="sm" aria-label="New diagram" onClick={onNew}><Plus /> <span className="max-sm:hidden">New</span></Button>
         {user && (
           <>
-            <Button variant="outline" size="sm" onClick={onOpen}><FolderGit2 /> Open</Button>
-            <Button size="sm" onClick={onCommit}><GitCommitHorizontal /> Commit</Button>
+            <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onOpen}><FolderGit2 /> Open</Button>
+            <Button variant="outline" size="sm" className="max-lg:hidden" onClick={onCommit}><GitCommitHorizontal /> Commit</Button>
           </>
         )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm"><Download /> Export</Button>
+            <Button variant="outline" size="sm" aria-label="Export" className="max-sm:hidden"><Download /> <span className="max-xl:hidden">Export</span></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => onExport("svg")}>SVG</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onExport("png")}>PNG</DropdownMenuItem>
+            {EXPORTS.map(([format, name]) => (
+              <DropdownMenuItem key={format} onSelect={() => onExport(format)}>{name}</DropdownMenuItem>
+            ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon-sm" aria-label="Toggle theme" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+        <Button variant="ghost" size="icon-sm" className="max-sm:hidden" aria-label="Toggle theme" title="Toggle theme" onClick={onTheme}>
           {resolvedTheme === "dark" ? <Sun /> : <Moon />}
         </Button>
         {user ? (
-          <Button variant="ghost" size="sm" onClick={() => void api.logout().then(() => client.resetQueries())}>
-            <LogOut /> {user.login}
-          </Button>
+          <Button variant="ghost" size="sm" className="max-lg:hidden" onClick={signOut}><LogOut /> {user.login}</Button>
         ) : (
-          me.data && (
-            <Button size="sm" asChild={me.data.configured} disabled={!me.data.configured} title={me.data.configured ? undefined : "Set the GitHub OAuth variables to enable sign-in"}>
-              {me.data.configured ? <a href="/api/auth/github/login">Sign in with GitHub</a> : "Sign in with GitHub"}
-            </Button>
+          me.data?.configured && (
+            <Button variant="outline" size="sm" className="max-lg:hidden" asChild><a href="/api/auth/github/login">Sign in with GitHub</a></Button>
           )
         )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label="More actions" className="lg:hidden"><MoreVertical /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onSearch}><Search /> Search commands</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onAnalyze}><Sparkles /> From repository</DropdownMenuItem>
+            {user && <DropdownMenuItem onSelect={onOpen}><FolderGit2 /> Open from GitHub</DropdownMenuItem>}
+            {user && <DropdownMenuItem onSelect={onCommit}><GitCommitHorizontal /> Commit</DropdownMenuItem>}
+            <DropdownMenuSeparator />
+            {EXPORTS.map(([format, name]) => (
+              <DropdownMenuItem key={format} onSelect={() => onExport(format)}><Download /> {name}</DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onTheme}>{resolvedTheme === "dark" ? <Sun /> : <Moon />} Toggle theme</DropdownMenuItem>
+            {user && <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out {user.login}</DropdownMenuItem>}
+            {!user && me.data?.configured && (
+              <DropdownMenuItem asChild><a href="/api/auth/github/login">Sign in with GitHub</a></DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

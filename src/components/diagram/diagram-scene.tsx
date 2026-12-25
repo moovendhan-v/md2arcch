@@ -14,7 +14,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
 
   if (n.fields) {
     return (
-      <g data-line={n.line} className="cursor-pointer">
+      <g data-line={n.line} data-node={n.id} className="cursor-pointer">
         <rect x={n.x} y={n.y} width={n.width} height={n.height} rx={8} {...box} />
         <path d={`M ${n.x} ${n.y + HEADER} h ${n.width}`} stroke={stroke} />
         {n.icon && <NodeIcon name={n.icon} x={n.x + 10} y={n.y + 7} color={n.color ?? p.accent} />}
@@ -32,7 +32,7 @@ function Node({ n, p }: { n: Scene["nodes"][number]; p: Palette }) {
   const size = n.icon ? iconSize(n.icon) : 0;
   const textX = n.icon ? cx + (size + 8) / 2 : cx;
   return (
-    <g data-line={n.line} className="cursor-pointer">
+    <g data-line={n.line} data-node={n.id} className="cursor-pointer">
       {n.shape === "diamond" ? (
         <path d={`M ${cx} ${n.y} L ${n.x + n.width} ${cy} L ${cx} ${n.y + n.height} L ${n.x} ${cy} Z`} {...box} />
       ) : n.shape === "cylinder" ? (
@@ -68,14 +68,14 @@ export function DiagramScene({ scene, palette: p }: { scene: Scene; palette: Pal
         <path key={i} d={`M ${l.x} ${l.y1} V ${l.y2}`} stroke={p.border} strokeDasharray="4 4" />
       ))}
       {scene.edges.map((e, i) => (
-        <path key={i} d={roundedPath(e.points)} fill="none" stroke={p.edge} strokeWidth={1.4} strokeDasharray={e.dashed ? "6 4" : undefined} markerEnd="url(#arrow)" markerStart={e.both ? "url(#arrow)" : undefined} />
+        <path key={i} data-edge={i} d={roundedPath(e.points)} fill="none" stroke={p.edge} strokeWidth={1.4} strokeDasharray={e.dashed ? "6 4" : undefined} markerEnd="url(#arrow)" markerStart={e.both ? "url(#arrow)" : undefined} />
       ))}
       {scene.nodes.map((n) => (
         <Node key={n.id} n={n} p={p} />
       ))}
       {scene.edges.map((e, i) =>
         e.label && e.labelAt ? (
-          <g key={i}>
+          <g key={i} data-edge={i}>
             <rect x={e.labelAt.x - textWidth(e.label, 11) / 2 - 5} y={e.labelAt.y - 9} width={textWidth(e.label, 11) + 10} height={18} rx={4} fill={p.background} />
             <text x={e.labelAt.x} y={e.labelAt.y + 4} textAnchor="middle" fontSize={11} fill={p.muted}>{e.label}</text>
           </g>

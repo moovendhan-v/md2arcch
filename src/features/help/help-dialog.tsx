@@ -1,0 +1,50 @@
+"use client";
+
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const SYNTAX: [name: string, code: string][] = [
+  ["Diagram type", "diagram flowchart   # architecture, erd, sequence"],
+  ["A node", 'api "API" [icon: nodejs]'],
+  ["Shapes", "db [shape: cylinder]   # box, pill, diamond"],
+  ["Connections", "a -> b : label\na --> b   # dashed\na <-> b   # both ways"],
+  ["A group", 'group cloud "Cloud" [color: #6366f1] {\n  api\n}'],
+  ["A table", "entity users {\n  id uuid pk\n}"],
+];
+
+const KEYS: [keys: string, does: string][] = [
+  ["Ctrl / ⌘ K", "Search commands and diagrams"],
+  ["Ctrl Space", "Suggestions in the editor"],
+  ["Scroll or pinch", "Zoom the diagram"],
+  ["Drag", "Move the diagram"],
+  ["Click a node", "See and change it"],
+];
+
+export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85dvh] overflow-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>How to write a diagram</DialogTitle>
+          <DialogDescription>Each line adds a node, a group or a connection.</DialogDescription>
+        </DialogHeader>
+        <dl className="flex flex-col gap-2">
+          {SYNTAX.map(([name, code]) => (
+            <div key={name}>
+              <dt className="mb-1 text-xs font-medium text-muted-foreground">{name}</dt>
+              <dd><pre className="overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs">{code}</pre></dd>
+            </div>
+          ))}
+        </dl>
+        <h3 className="font-medium">Shortcuts</h3>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
+          {KEYS.map(([keys, does]) => (
+            <div key={keys} className="contents">
+              <dt><kbd className="rounded border bg-muted px-1.5 py-0.5 text-xs whitespace-nowrap">{keys}</kbd></dt>
+              <dd className="text-muted-foreground">{does}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  );
+}

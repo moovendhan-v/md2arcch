@@ -2,11 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { parse } from "@/domain/dsl/parse";
+import type { Direction } from "@/domain/dsl/types";
 import { layout, type Scene } from "@/domain/layout";
 
 /** Parse on every change; lay out after a short pause and keep the last good drawing. */
-export function useDiagram(source: string) {
-  const { diagram, problems } = useMemo(() => parse(source), [source]);
+export function useDiagram(source: string, direction?: Direction) {
+  const parsed = useMemo(() => parse(source), [source]);
+  const { problems } = parsed;
+  // The drawing can be turned to suit the screen without touching the text.
+  const diagram = useMemo(() => (direction ? { ...parsed.diagram, direction } : parsed.diagram), [parsed, direction]);
   const [result, setResult] = useState<{ scene: Scene | null; error: string | null }>({ scene: null, error: null });
 
   useEffect(() => {
