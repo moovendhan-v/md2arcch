@@ -7,6 +7,7 @@ export const PROVIDERS = [
   ["gcp", "Google Cloud"],
   ["k8s", "Kubernetes"],
   ["general", "General"],
+  ["mine", "My icons"],
 ] as const;
 export type Provider = (typeof PROVIDERS)[number][0];
 

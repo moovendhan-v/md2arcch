@@ -11,6 +11,7 @@ import { roundedPath } from "@/domain/render/path";
 import { DiagramScene } from "./diagram-scene";
 import { focusStyle } from "./focus-style";
 import { BASICS, SERVICES, serviceOf, suggest, type Service } from "@/data/services";
+import { useMine } from "@/stores/icons";
 import { Anchored, SelectionBar, type CanvasActions } from "./selection-bar";
 import type { Selection } from "./selection";
 import { QuickPicker, SERVICE_TYPE } from "./service-picker";
@@ -31,9 +32,21 @@ interface Props {
   onNaming(id: string | null): void;
   actions: CanvasActions;
   history: { undo?(): void; redo?(): void };
+  /** Only look: a proposal is being shown. */
+  readOnly?: boolean;
+  marks?: Marks;
   /** Overlay, drawn above the diagram. */
   children?: ReactNode;
 }
+
+/** What a proposal adds or changes. */
+export interface Marks {
+  added: string[];
+  changed: string[];
+  edges: number[];
+}
+const ADDED = "#16a34a";
+const CHANGED = "#d97706";
 
 type Drag =
   | { type: "press"; x: number; y: number; hit: Selection | null; moved: boolean }
@@ -102,8 +115,9 @@ function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom
  * The diagram, editable in place: click to select, double-click to rename, drag a node's
  * plus to connect it. Dragging elsewhere pans; the wheel or two fingers zoom.
  */
-export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, children }: Props) {
+export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, marks, children }: Props) {
   const scene = useTween(target);
+  const mine = useMine();
   const { svg, view, fit, pan, zoom, reveal } = useView(target);
   const [hovered, setHovered] = useState<string | null>(null);
   const [wire, setWire] = useState<(Point & { from: string; over: string | null }) | null>(null);
@@ -131,6 +145,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   const nodeUnder = (p: Point) => scene.nodes.findLast((n) => inside(n, p))?.id ?? null;
   const attr = (target: EventTarget, name: string) => (target as Element).closest(`[data-${name}]`)?.getAttribute(`data-${name}`) ?? null;
   const hit = (target: EventTarget): Selection | null => {
+    if (readOnly) return null;
     const node = attr(target, "node");
     if (node) return { kind: "node", id: node };
     const edge = attr(target, "edge");
@@ -168,7 +183,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
       const now = serviceOf(scene.nodes.find((n) => n.id === selection.id)?.icon);
       const alike = SERVICES.filter((s) => now && !s.boundary && s.key !== now.key && s.category === now.category);
       const near = [...alike.filter((s) => s.provider === now?.provider), ...alike.filter((s) => s.provider !== now?.provider)];
-      setAsking({ at, label: "Change to…", first: near.length ? near.slice(0, 12) : suggest(undefined, used), custom: false, pool: SERVICES.filter((s) => !s.boundary), onPick: (s) => actions.replace(selection.id, s) });
+      setAsking({ at, label: "Change to…", first: near.length ? near.slice(0, 12) : suggest(undefined, used), custom: false, pool: [...mine, ...SERVICES.filter((s) => !s.boundary)], onPick: (s) => actions.replace(selection.id, s) });
     } else if (what === "wrap" && selection.kind !== "edge") {
       const ids = selection.kind === "many" ? selection.ids : [selection.id];
       setAsking({ at, label: "Draw a boundary", first: BOUNDARIES, pool: BOUNDARIES, onPick: (s) => actions.wrap(ids, s) });
@@ -192,6 +207,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
 
   const keys = (e: React.KeyboardEvent) => {
     const key = e.key.toLowerCase();
+    if (readOnly) return;
     const node = selection?.kind === "node" ? scene.nodes.find((n) => n.id === selection.id) : undefined;
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       if (key === "a") onSelect({ kind: "many", ids: scene.nodes.map((n) => n.id) });
@@ -218,7 +234,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
 
   // The plus that starts a connection, on the side the diagram flows towards.
   const sideways = kind === "sequence" || direction === "right";
-  const grip = wire || carry || asking || selection?.kind === "many" ? undefined : scene.nodes.find((n) => n.id === (hovered ?? (selection?.kind === "node" && !selection.quiet ? selection.id : null)));
+  const grip = readOnly || wire || carry || asking || selection?.kind === "many" ? undefined : scene.nodes.find((n) => n.id === (hovered ?? (selection?.kind === "node" && !selection.quiet ? selection.id : null)));
   const gripAt = grip && (sideways ? { x: grip.x + grip.width + 18 / view.z, y: grip.y + grip.height / 2 } : { x: grip.x + grip.width / 2, y: grip.y + grip.height + 18 / view.z });
   const origin = wire && scene.nodes.find((n) => n.id === wire.from);
 
@@ -265,7 +281,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           // With a finger, dragging pans, unless the node was selected first.
           const free = grouped && id && (e.pointerType === "mouse" || id === chosenId);
           if (asking) setAsking(null);
-          if (e.shiftKey && !from && at?.kind !== "node") {
+          if (e.shiftKey && !readOnly && !from && at?.kind !== "node") {
             drag.current = { type: "sweep", x: e.clientX, y: e.clientY, moved: false };
             return;
           }
@@ -355,7 +371,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           setSweep(null);
         }}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes(SERVICE_TYPE)) return;
+          if (readOnly || !e.dataTransfer.types.includes(SERVICE_TYPE)) return;
           e.preventDefault();
           e.dataTransfer.dropEffect = "copy";
           const at = hit(e.target);
@@ -363,7 +379,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         }}
         onDragLeave={() => setLanding(null)}
         onDrop={(e) => {
-          const service = SERVICES.concat(BASICS[kind]).find((s) => s.key === e.dataTransfer.getData(SERVICE_TYPE));
+          const service = SERVICES.concat(BASICS[kind], mine).find((s) => s.key === e.dataTransfer.getData(SERVICE_TYPE));
           setLanding(null);
           if (!service) return;
           e.preventDefault();
@@ -378,6 +394,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         }}
         onPointerLeave={() => setHovered(null)}
         onDoubleClick={(e) => {
+          if (readOnly) return;
           // After pointer capture the event targets the svg, so look the place up.
           const at = toScene(e);
           const id = nodeUnder(at) ?? scene.groups.findLast((g) => inside({ ...g, height: 40 }, at))?.id;
@@ -398,6 +415,20 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           <g ref={contentRef}>
             <DiagramScene scene={scene} palette={palette} />
           </g>
+          {marks && (
+            <g pointerEvents="none" fill="none" data-marks="">
+              {marks.edges.map((i) => scene.edges[i] && <path key={i} d={roundedPath(scene.edges[i].points, 10)} stroke={ADDED} strokeWidth={2.4} strokeDasharray={scene.edges[i].dashed ? "6 4" : undefined} />)}
+              {([[marks.added, ADDED, "+"], [marks.changed, CHANGED, "~"]] as const).flatMap(([ids, color, sign]) =>
+                [...scene.groups, ...scene.nodes].filter((n) => ids.includes(n.id)).map((n) => (
+                  <g key={n.id}>
+                    <rect x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={16} fill={color} fillOpacity={0.09} stroke={color} strokeWidth={2} strokeDasharray="7 4" />
+                    <circle cx={n.x + n.width + 2} cy={n.y - 2} r={9} fill={color} />
+                    <text x={n.x + n.width + 2} y={n.y + 2.5} textAnchor="middle" fontSize={14} fontWeight={700} fill="#ffffff">{sign}</text>
+                  </g>
+                )),
+              )}
+            </g>
+          )}
           {/* Lines are thin; these make them easy to hit. */}
           <g fill="none" stroke="transparent" strokeWidth={Math.max(12, 14 / view.z)} className="cursor-pointer">
             {scene.edges.map((e, i) => <path key={i} data-edge={i} pointerEvents="stroke" d={roundedPath(e.points)} style={{ stroke: "transparent", strokeWidth: 14 / view.z, markerEnd: "none", markerStart: "none" }} />)}
@@ -453,7 +484,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           />
         </Anchored>
       )}
-      <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>
+      {!readOnly && <Button size="sm" className="absolute top-3 left-3 z-10 shadow-md" title="Add (/)" onClick={() => ask({ x: 136, y: -10, width: 0, height: 20 }, selection?.kind === "group" ? { group: selection.id } : {})}><Plus /> Add</Button>}
       {named && naming && (
         <NameInput
           key={naming}

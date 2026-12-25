@@ -1,11 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, Network, Plus, Sparkles, SunMoon, X } from "lucide-react";
+import { BookOpen, Code2, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Canvas } from "@/components/diagram/canvas";
+import { Canvas, type Marks } from "@/components/diagram/canvas";
 import { ServicePalette } from "@/components/diagram/service-picker";
 import { serviceOf, type Service } from "@/data/services";
 import type { CanvasActions } from "@/components/diagram/selection-bar";
@@ -17,27 +17,34 @@ import { Button } from "@/components/ui/button";
 import type { Direction } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, removeNode, setDirection, splitEdge, ungroup, type Look, type Place } from "@/domain/editor/node-edit";
 import { PALETTES } from "@/domain/render/palette";
+import { AgentsPanel, ReviewBar, WaitingBar } from "@/features/agents/agents-panel";
+import { accepted } from "@/features/agents/link";
+import { useReview } from "@/features/agents/use-review";
 import { AnalyzeDialog } from "@/features/analyze/analyze-dialog";
 import { CommandMenu, type Command } from "@/features/command/command-menu";
 import { CodeEditor, type EditorHandle } from "@/features/editor/code-editor";
 import { download, toPng, toSvg } from "@/features/export/export";
 import { CommitDialog } from "@/features/github/commit-dialog";
+import { DiffView } from "@/features/github/diff-view";
 import { OpenDialog } from "@/features/github/open-dialog";
 import { SyncBar } from "@/features/github/sync-bar";
+import { useRepoIcons } from "@/features/github/use-repo-icons";
 import { useSync } from "@/features/github/use-sync";
 import { HelpDialog } from "@/features/help/help-dialog";
 import { NewDialog } from "@/features/start/new-dialog";
 import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
 import { api } from "@/services/api";
+import { useAgents } from "@/stores/agents";
 import { selectActive, useDocuments } from "@/stores/documents";
 import { breakStep, joinStep, redo, undo, useHistory } from "@/stores/history";
+import { useIcons } from "@/stores/icons";
 import { useUi } from "@/stores/ui";
 
 export function Workspace() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    void Promise.all([useDocuments.persist.rehydrate(), useUi.persist.rehydrate()]).then(() => setReady(true));
+    void Promise.all([useDocuments.persist.rehydrate(), useUi.persist.rehydrate(), useIcons.persist.rehydrate(), useAgents.persist.rehydrate()]).then(() => setReady(true));
     const error = new URLSearchParams(location.search).get("auth_error");
     if (error) {
       // Deferred so the toaster has mounted.
@@ -72,15 +79,25 @@ function Studio() {
   // Phones are tall and narrow, so diagrams run downwards there unless switched.
   const phone = useMedia("(max-width: 767px)");
   const [phoneDirection, setPhoneDirection] = useState<Direction>("down");
-  const { diagram, scene, problems, error } = useDiagram(doc.source, phone ? phoneDirection : undefined);
+  const { review, before, setBefore, ...reviewing } = useReview();
+  const proposals = useAgents((s) => s.proposals);
+  const agents = useAgents((s) => (s.key ? s.status : null));
+  const [panel, setPanel] = useState(false);
+  // A proposal is shown in place of the diagram, and the diagram itself stays as it is.
+  const proposed = review && review.proposal.kind !== "commit" && !before ? review.after : undefined;
+  const looking = !!review && review.proposal.kind !== "commit";
+  const source = proposed ?? doc.source;
+  const { diagram, scene, problems, error } = useDiagram(source, phone ? phoneDirection : undefined);
   const { resolvedTheme, setTheme } = useTheme();
   const signedIn = !!useQuery({ queryKey: ["me"], queryFn: api.me }).data?.user;
   const sync = useSync(doc, signedIn);
+  useRepoIcons(doc, signedIn);
   const palette = PALETTES[resolvedTheme === "dark" ? "dark" : "light"];
   const content = useRef<SVGGElement>(null);
   const editor = useRef<EditorHandle>(null);
   // A new visitor chooses what to start from.
   const [welcome, setWelcome] = useState(!welcomed);
+  const [message, setMessage] = useState<string>();
   const [dialog, setDialog] = useState<DialogName | null>(welcomed ? null : "new");
   useEffect(() => setUi({ welcomed: true }), [setUi]);
   const toggle = (name: DialogName) => (open: boolean) => {
@@ -92,14 +109,14 @@ function Studio() {
   // What is selected and what is being named belong to one document.
   const [picked, setPicked] = useState<{ doc: string; selection: Selection; naming?: string; fresh?: boolean } | null>(null);
   const mine = picked?.doc === doc.id ? picked : null;
-  const selection = mine?.selection ?? null;
+  const selection = looking ? null : (mine?.selection ?? null);
   const choose = (next: Selection | null) => setPicked(next && { doc: doc.id, selection: next });
   const selectedNode = selection?.kind === "node" ? scene?.nodes.find((n) => n.id === selection.id) : undefined;
   const marked = selection?.kind === "node" || selection?.kind === "group" ? (selection.kind === "node" ? selectedNode : scene?.groups.find((g) => g.id === selection.id))?.line : undefined;
 
   // The first layout of a document arrives after it is selected.
-  const [shown, setShown] = useState({ scene, id: "", kind: diagram.kind });
-  if (scene !== shown.scene) setShown({ scene, id: doc.id, kind: diagram.kind });
+  const [shown, setShown] = useState<{ scene: typeof scene; id: string; kind: typeof diagram.kind; marks?: Marks }>({ scene, id: "", kind: diagram.kind });
+  if (scene !== shown.scene) setShown({ scene, id: proposed && review?.proposal.kind === "create" ? review.proposal.id : doc.id, kind: diagram.kind, marks: proposed && review?.proposal.kind !== "create" ? review?.changes.marks : undefined });
 
   const steps = useHistory((s) => s.steps[doc.id]);
 
@@ -119,9 +136,17 @@ function Studio() {
     s.boundary ? addGroup(doc.source, lookOf(s), { group: at.group }) : addNode(doc.source, diagram.kind, lookOf(s), at);
   const wrap = (ids: string[], s: Service) => added("group", addGroup(doc.source, lookOf(s), { around: ids }), s.unnamed);
 
+  const openReview = (p: (typeof proposals)[number]) => {
+    choose(null);
+    setPanel(true);
+    if (view === "code") setView("split");
+    reviewing.start(p);
+  };
+
   /** A click in the palette. What is selected decides where it goes, and stays selected to add more. */
   const fromPalette = (s: Service) => {
     setDrawer(false);
+    if (looking) return void toast("Accept or reject the proposed change first");
     if (view === "code") setView("split");
     const sel = selection?.kind === "node" && selection.quiet ? null : selection;
     if (s.boundary && (sel?.kind === "node" || sel?.kind === "many")) return wrap(sel.kind === "node" ? [sel.id] : sel.ids, s);
@@ -221,7 +246,7 @@ function Studio() {
       } else if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) {
         // One history for the text and the canvas; other fields keep their own.
         const el = e.target as HTMLElement;
-        if (el.closest("input, [role=dialog]")) return;
+        if (el.closest("input, [role=dialog]") || document.querySelector("[data-marks]")) return;
         e.preventDefault();
         if (e.shiftKey || e.key.toLowerCase() === "y") redo();
         else undo();
@@ -236,6 +261,7 @@ function Studio() {
       ? []
       : [
           { id: "new", group: "Actions", name: "New diagram", icon: <Plus />, run: () => setDialog("new") },
+          { id: "agents", group: "Actions", name: "Agents (MCP and UTCP)", icon: <Plug />, run: () => setPanel(true) },
           { id: "repo", group: "Actions", name: "Diagram from a repository", icon: <Sparkles />, run: () => setDialog("analyze") },
           ...(signedIn
             ? [
@@ -271,14 +297,19 @@ function Studio() {
         onAnalyze={() => setDialog("analyze")}
         onOpen={() => setDialog("open")}
         onCommit={() => setDialog("commit")}
+        onAgents={() => (panel ? setPanel(false) : proposals.length && !review ? openReview(proposals[0]) : setPanel(true))}
+        waiting={agents ? proposals.length : null}
         onTheme={onTheme}
         onExport={(f) => void onExport(f)}
       />
       {signedIn && doc.link && <SyncBar key={doc.id} doc={doc} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 max-sm:flex-col">
         <Sidebar open={drawer} onClose={() => setDrawer(false)} onNew={() => setDialog("new")} services={<ServicePalette key={diagram.kind} kind={diagram.kind} hint={hint} provider={provider} onProvider={(p) => setUi({ provider: p })} onPick={fromPalette} draggable={!phone} />} />
         <Split
           editor={
+            looking && review?.after !== undefined ? (
+              <DiffView full before={review.before} after={review.after} />
+            ) : (
             <CodeEditor
               key={doc.id}
               ref={editor}
@@ -296,6 +327,7 @@ function Studio() {
                 choose(at ? { kind: "node", id: at.id, quiet: true } : null);
               }}
             />
+            )
           }
           preview={
             scene && (
@@ -306,7 +338,9 @@ function Studio() {
                 palette={palette}
                 contentRef={content}
                 direction={diagram.direction}
-                onDirection={diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
+                readOnly={looking}
+                marks={looking && !before ? shown.marks : undefined}
+                onDirection={looking || diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
                 selection={selection}
                 onSelect={choose}
                 naming={mine?.naming ?? null}
@@ -317,8 +351,10 @@ function Studio() {
                   } else setPicked((p) => p && { doc: p.doc, selection: p.selection });
                 }}
                 actions={actions}
-                history={{ undo: steps?.past.length ? undo : undefined, redo: steps?.future.length ? redo : undefined }}
+                history={looking ? {} : { undo: steps?.past.length ? undo : undefined, redo: steps?.future.length ? redo : undefined }}
               >
+                {looking && review && <ReviewBar review={review} before={before} onBefore={setBefore} onAccept={reviewing.accept} onReject={reviewing.reject} connected={agents === "on"} />}
+                {!review && proposals.length > 0 && !mine?.naming && <WaitingBar proposals={proposals} onReview={openReview} />}
                 {!scene.nodes.length && !scene.groups.length && (
                   <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
                     <p className="font-medium">Nothing here yet</p>
@@ -331,7 +367,7 @@ function Studio() {
                     {problems.length} {problems.length === 1 ? "problem" : "problems"} in the code
                   </Button>
                 )}
-                {!tipsSeen && !selection && scene.nodes.length > 0 && (
+                {!tipsSeen && !selection && !looking && scene.nodes.length > 0 && (
                   <div className="absolute bottom-16 left-1/2 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover py-1 pr-1 pl-3 text-xs text-muted-foreground shadow-md">
                     <span>{phone ? "Tap a node to edit it. Drag its + to connect." : "Click to edit. Drag a + to connect. Drag a node into another boundary."}</span>
                     <Button variant="ghost" size="icon-xs" aria-label="Hide tip" onClick={hideTips}><X /></Button>
@@ -341,11 +377,32 @@ function Studio() {
             )
           }
         />
+        {panel && (
+          <AgentsPanel
+            onClose={() => {
+              setPanel(false);
+              reviewing.stop();
+            }}
+            review={review}
+            onReview={openReview}
+            onAccept={reviewing.accept}
+            onReject={reviewing.reject}
+            onBack={reviewing.stop}
+            canCommit={signedIn}
+            onCommit={(p) => {
+              if (p.kind !== "commit") return;
+              accepted(p);
+              reviewing.stop();
+              setMessage(p.message);
+              setDialog("commit");
+            }}
+          />
+        )}
       </div>
       <NewDialog welcome={welcome} open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} />
       <AnalyzeDialog open={dialog === "analyze"} onOpenChange={toggle("analyze")} />
       <OpenDialog open={dialog === "open"} onOpenChange={toggle("open")} />
-      {dialog === "commit" && <CommitDialog doc={doc} pull={sync.pull} onClose={() => setDialog(null)} />}
+      {dialog === "commit" && <CommitDialog doc={doc} pull={sync.pull} suggested={message} onClose={() => { setDialog(null); setMessage(undefined); }} />}
       <CommandMenu open={dialog === "command"} onOpenChange={toggle("command")} commands={commands} />
       <HelpDialog open={dialog === "help"} onOpenChange={toggle("help")} />
     </div>

@@ -2,7 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // Must match the Worker's name in the Cloudflare dashboard.
   "name": "md2arcch",
-  "main": ".open-next/worker.js",
+  // The app, plus the agent endpoints that sit in front of it.
+  "main": "src/worker/index.ts",
   "compatibility_date": "2026-09-25",
   "compatibility_flags": ["nodejs_compat"],
   // Otherwise inline scripts (the theme loader) reference a `__name` helper the browser lacks.
@@ -11,6 +12,8 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // One object per user who connects an agent. Branch previews get their own, separate from production.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentRoom"] }],
   // Branch builds run `wrangler preview`, which requires this block.
   "previews": {},
   // Keep variables set in the dashboard (the GitHub OAuth client id) across deploys.

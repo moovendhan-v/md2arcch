@@ -34,9 +34,12 @@ URL to `<worker URL>/api/auth/github/callback`.
 ## Using the app
 
 - **Views:** Code, Split or Diagram. Drag the divider to resize; double-click it to reset.
-- **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes.
+- **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes,
+  and workflows such as release approval, ticket routing and payment retries.
 - **Services:** search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
   inside, onto a node to connect it, or onto a connection to insert it.
+- **My icons:** add SVG, PNG or WebP files and use them like any service. They are written `icon: custom:name`,
+  stay in your browser, and go to `.md2arch/icons/` when you commit a diagram that uses them.
 - **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
   or select several nodes with Shift and draw one around them.
 - **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
@@ -48,6 +51,32 @@ URL to `<worker URL>/api/auth/github/callback`.
 - **Ctrl / ⌘ K:** search actions, nodes and diagrams.
 - **New:** templates with previews, a blank page, or a diagram read from a repository.
 - **Phones:** diagrams are drawn top to bottom without changing the source.
+
+## Agents: MCP and UTCP
+
+Codex, Claude Code, Cursor and other agents can read and edit your diagrams. Open **Agents**, turn it on, and
+copy the setting for your agent. You choose what agents may do:
+
+- **Read only:** they can look, and nothing else.
+- **Propose edits** (the default): each change is drawn on the canvas for you to accept or reject.
+- **Edit drafts:** changes appear at once. Each one is a single undo step.
+
+Agents can never commit to GitHub. They can ask, which opens the commit form for you.
+
+| Protocol | Address | |
+| --- | --- | --- |
+| MCP (Streamable HTTP) | `/mcp` | |
+| UTCP | `GET /utcp` | The manual; tools are `POST /api/tools/<name>` |
+
+Both use `Authorization: Bearer <key>` and offer the same tools: `get_syntax`, `list_diagrams`, `get_diagram`,
+`list_icons`, `list_templates`, `validate_diagram`, `create_diagram`, `patch_diagram`, `rewrite_diagram`,
+`get_proposal`, `export_diagram` and `request_commit`.
+
+Diagrams live in your browser. While agents are on, a copy of them is kept on the server (a Durable Object that
+only your key can open) so that agents can read them. Turning agents off deletes it, as do 30 days without use.
+A key is needed because there is no OAuth sign-in for agents, so clients that only accept OAuth, such as
+connectors on claude.ai, cannot connect. To try agents locally use `npm run preview`; `npm run dev` runs without
+the Worker.
 
 ## Editor
 

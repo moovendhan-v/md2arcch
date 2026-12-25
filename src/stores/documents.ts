@@ -26,8 +26,9 @@ interface Documents {
   docs: Doc[];
   activeId: string;
   select(id: string): void;
-  add(doc: Omit<Doc, "id">): void;
-  setSource(source: string): void;
+  add(doc: Omit<Doc, "id"> & { id?: string }): void;
+  /** Change the open document, or another one. */
+  setSource(source: string, id?: string): void;
   rename(id: string, name: string): void;
   remove(id: string): void;
   duplicate(id: string): void;
@@ -48,11 +49,11 @@ export const useDocuments = create<Documents>()(
       activeId: first.id,
       select: (activeId) => set({ activeId }),
       add: (doc) => {
-        const id = crypto.randomUUID();
+        const id = doc.id ?? crypto.randomUUID();
         // The untouched first diagram makes room for the one that was chosen.
         set((s) => ({ docs: [...s.docs.filter((d) => d.id !== first.id || d.source !== first.source || d.link), { ...doc, id }], activeId: id }));
       },
-      setSource: (source) => set((s) => ({ docs: s.docs.map((d) => (d.id === s.activeId ? { ...d, source } : d)) })),
+      setSource: (source, id) => set((s) => ({ docs: s.docs.map((d) => (d.id === (id ?? s.activeId) ? { ...d, source } : d)) })),
       rename: (id, name) => set((s) => ({ docs: s.docs.map((d) => (d.id === id ? { ...d, name } : d)) })),
       remove: (id) =>
         set((s) => {

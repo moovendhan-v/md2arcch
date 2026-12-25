@@ -15,7 +15,7 @@ import { useDocuments } from "@/stores/documents";
 import { useUi } from "@/stores/ui";
 
 const BLANK = "diagram architecture\n";
-const PROVIDER = { AWS: "aws", Azure: "azure", "Google Cloud": "gcp", Kubernetes: "k8s", General: undefined } as const;
+const PROVIDER = { AWS: "aws", Azure: "azure", "Google Cloud": "gcp", Kubernetes: "k8s", Workflows: undefined, General: undefined } as const;
 
 const CARD = "flex flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm outline-none transition hover:-translate-y-0.5 hover:border-ring hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none";
 

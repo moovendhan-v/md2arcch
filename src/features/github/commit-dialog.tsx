@@ -10,12 +10,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toId } from "@/domain/dsl/write";
 import { renderSvg } from "@/features/export/render-svg";
+import { customIn } from "@/domain/icons/custom";
+import { useIcons } from "@/stores/icons";
 import { api, ApiError, type PullState } from "@/services/api";
 import { useDocuments, type Doc } from "@/stores/documents";
 import { DiffView } from "./diff-view";
 
 /** Mounted only while open, so the fields start from the current document. */
-export function CommitDialog({ doc, pull, onClose }: { doc: Doc; pull?: PullState; onClose(): void }) {
+export function CommitDialog({ doc, pull, suggested, onClose }: { doc: Doc; pull?: PullState; /** Commit message to start with. */ suggested?: string; onClose(): void }) {
   const client = useQueryClient();
   const repos = useQuery({ queryKey: ["repos"], queryFn: api.repos });
   const link = doc.link;
@@ -31,8 +33,10 @@ export function CommitDialog({ doc, pull, onClose }: { doc: Doc; pull?: PullStat
   const [into, setInto] = useState(link?.base ?? link?.branch ?? "");
   const [head, setHead] = useState(() => (reuse ? link!.branch : `md2arch/${slug}-${Date.now().toString(36).slice(-4)}`));
   const [path, setPath] = useState(link?.path ?? `diagrams/${slug}.arch`);
-  const [message, setMessage] = useState(`${link ? "Update" : "Add"} ${doc.name} diagram`);
+  const [message, setMessage] = useState(suggested ?? `${link ? "Update" : "Add"} ${doc.name} diagram`);
   const [picture, setPicture] = useState(true);
+  const used = customIn(doc.source);
+  const icons = useIcons((s) => s.icons).filter((i) => used.includes(i.icon)).map((i) => ({ name: i.icon.slice(7), svg: i.svg }));
 
   const target = into || repos.data?.find((r) => r.name === repo)?.branch || "";
   const branch = mode === "pull" ? head : target;
@@ -51,6 +55,7 @@ export function CommitDialog({ doc, pull, onClose }: { doc: Doc; pull?: PullStat
         path,
         message,
         content,
+        icons: icons.length ? icons : undefined,
         svg: picture ? await renderSvg(content) : undefined,
         sha: known ? link.sha : undefined,
       });
@@ -109,6 +114,7 @@ export function CommitDialog({ doc, pull, onClose }: { doc: Doc; pull?: PullStat
             <input type="checkbox" checked={picture} onChange={(e) => setPicture(e.target.checked)} />
             <span className="min-w-0 break-all">Also commit a picture ({path.replace(/\.arch$/, "")}.svg)</span>
           </label>
+          {icons.length > 0 && <p className="text-sm text-muted-foreground">Your {icons.length === 1 ? "icon goes" : `${icons.length} icons go`} into .md2arch/icons/, so others see {icons.length === 1 ? "it" : "them"} too.</p>}
           {sameFile && <DiffView before={link.saved} after={doc.source} />}
           {finished && sameFile && (
             <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">

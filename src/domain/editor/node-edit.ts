@@ -88,13 +88,15 @@ export interface Place {
   group?: string;
   /** Connect it from this node. */
   from?: string;
+  /** Use this id instead of one made from the name. It must be free. */
+  id?: string;
 }
 
 /** Add a node: inside a group, right after the node it comes from, or at the end. */
 export function addNode(source: string, kind: DiagramKind, look: Look, place: Place = {}): { source: string; id: string } {
   const scanned = scan(source);
   const label = clean(look.label ?? "") || "New node";
-  const id = freeId(ids(scanned), label);
+  const id = place.id ?? freeId(ids(scanned), label);
   const own = write({ kind: kind === "erd" ? "entity" : "node", id, label, attrs: restyle([], look) });
   const text = kind === "erd" ? [own, "  id uuid pk", "}"] : [own];
 
@@ -142,9 +144,9 @@ export function duplicateNode(source: string, id: string): { source: string; id:
 }
 
 /** Add an empty group in another one, or a group around some nodes and groups. */
-export function addGroup(source: string, look: Look, place: { group?: string; around?: string[] } = {}): { source: string; id: string } {
+export function addGroup(source: string, look: Look, place: { group?: string; around?: string[]; id?: string } = {}): { source: string; id: string } {
   const label = clean(look.label ?? "") || "New group";
-  const id = freeId(ids(scan(source)), label);
+  const id = place.id ?? freeId(ids(scan(source)), label);
   const around = place.around ?? [];
   const parents = new Set(around.map((n) => parentOf(source, n)));
   const parent = around.length ? (parents.size === 1 ? ([...parents][0] ?? undefined) : undefined) : place.group;
@@ -290,6 +292,15 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     return keepNodes(source, next);
   }
   return source;
+}
+
+/** Set the title line, adding one after the diagram type if there is none. */
+export function setTitle(source: string, title: string): string {
+  const lines = source.split("\n");
+  const at = lines.findIndex((l) => /^\s*title\s+\S/.test(l) && !l.includes("->"));
+  if (at >= 0) lines[at] = `title ${clean(title)}`;
+  else lines.splice(lines.findIndex((l) => /^\s*diagram\s/.test(l)) + 1, 0, `title ${clean(title)}`);
+  return lines.join("\n");
 }
 
 /** Set the `direction` line, adding one after the header if there is none. */

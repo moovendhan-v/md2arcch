@@ -48,8 +48,8 @@ export function useView(scene: Scene) {
       const { width, height } = target.current;
       if (!el?.clientWidth || !width) return;
       moved.current = false;
-      // Room above for the Add button and below for the toolbar.
-      const top = 36;
+      // Room above for the Add button and proposals, and below for the toolbar.
+      const top = 60;
       const w = el.clientWidth;
       const h = el.clientHeight - 60 - top;
       const z = clamp(Math.min(1.25, (w - 16) / width, h / height));

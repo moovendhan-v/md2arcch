@@ -26,11 +26,12 @@ logos). No code or assets are taken from either. Folder layout follows
 | Diagram types | Architecture, flowchart, ERD, sequence | BPMN, C4 levels, mind map |
 | Editor | Syntax colours, autocomplete, icon browser, line errors | Format, find and replace |
 | Canvas | Pan, zoom, fit, light/dark, add, connect, restyle and delete in place | Drag to adjust, highlight the node under the cursor |
-| Icons | Generic set, tech brand logos, AWS, Azure, GCP and Kubernetes | More services per vendor |
+| Icons | Generic set, tech brand logos, AWS, Azure, GCP and Kubernetes, your own | More services per vendor |
 | From code | package.json, compose, Prisma, Actions, Terraform, Kubernetes | Helm, SQL, OpenAPI, imports graph |
 | GitHub | OAuth, open, commit, pull requests, conflict diff, SVG alongside | Webhooks, Action, GitHub App |
 | Export | SVG, PNG | Markdown embed, share link, draw.io |
-| AI | none | Prompt to diagram, edit by instruction, explain repo |
+| Agents | MCP and UTCP: read, propose, review on the canvas, ask to commit | OAuth sign-in for clients that need it, PNG export |
+| AI | none | Prompt to diagram inside the app, explain repo |
 
 ## 4. Architecture
 
@@ -47,13 +48,14 @@ src/
   components/ui/      shadcn/ui
   components/shell/   Header, sidebar
   components/diagram/ SVG renderer and canvas
-  domain/             dsl, layout, render, analyze, icons (no React, no I/O)
-  features/           analyze, editor, export, github
+  domain/             dsl, layout, render, analyze, icons, agent (no React, no I/O)
+  features/           agents, analyze, editor, export, github
   hooks/              useDiagram
   services/           Browser API client
   server/             Env, encrypted session, GitHub client, validation
   stores/             Zustand (documents, persisted to localStorage)
   data/               Starter templates
+  worker/             Worker entry: agent endpoints in front of the app, and the Durable Object
 ```
 
 | Concern | Choice | Why |
@@ -67,6 +69,22 @@ src/
 
 "TanStack" here means the libraries (Query now; Table when there are lists that need it), not
 TanStack Start, since Next.js is the framework.
+
+### Agents
+
+```
+Codex ──MCP──▶ /mcp ────────┐
+                            ├─▶ AgentRoom (Durable Object) ◀──WebSocket──▶ browser ──▶ GitHub
+UTCP client ──▶ /api/tools ─┘    copy of the diagrams, proposals          applies, commits
+```
+
+- One table (`domain/agent/tools.ts`) defines the tools, so MCP and UTCP cannot differ.
+- The browser holds the real diagrams. The room checks a change and passes it on; only the browser applies it,
+  as one undo step, and only the user commits.
+- A proposal is a list of edits, not a new text, so it still fits after the user has changed something else.
+- The room's name is the hash of the key. Only a browser can create a room.
+
+Not done: OAuth for agents, and saved positions or notes. Layout stays automatic, so the text is all there is.
 
 ## 5. GitHub sync
 
@@ -97,6 +115,7 @@ Each phase is usable on its own.
 | 2. Cloud ✅ | Vendor icon packs (terms: [ICONS.md](ICONS.md)), Terraform and Kubernetes analyzers | A real Terraform project renders readably |
 | 3. Sync (pull requests ✅) | Pull requests and conflict view (done), Action, GitHub App | A diagram change is reviewed entirely on GitHub |
 | 4. AI | Prompt to DSL through one OpenAI-compatible endpoint (as in md2-slides), validated by the parser, rate limited | Output parses without manual fixes |
+| Agents ✅ | MCP and UTCP with review on the canvas | An agent changes a diagram and the user accepts it |
 | 5. Share | Read-only links, embeds, CLI, deploy | A link opens without signing in |
 
 ## 7. Risks
