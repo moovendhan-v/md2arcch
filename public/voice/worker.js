@@ -43,6 +43,26 @@ const others = async () => {
   }
 };
 
+/** 16 bits are as good for speech, and half the size. */
+function wav({ audio, sampling_rate: rate }) {
+  const view = new DataView(new ArrayBuffer(44 + audio.length * 2));
+  const word = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  word(0, "RIFF");
+  view.setUint32(4, 36 + audio.length * 2, true);
+  word(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  word(36, "data");
+  view.setUint32(40, audio.length * 2, true);
+  audio.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+  return view.buffer;
+}
+
 /** While the model is on its way: later this worker is too busy with making speech. */
 let asked;
 
@@ -66,7 +86,7 @@ self.onmessage = ({ data: { id, text, voice, only } }) => {
     }
     if (!told) postMessage({ ready: (told = true) });
     try {
-      const audio = (await tts.generate(text, { voice })).toWav();
+      const audio = wav(await tts.generate(text, { voice }));
       postMessage({ id, audio }, [audio]);
     } catch (e) {
       postMessage({ id, error: why(e) });
