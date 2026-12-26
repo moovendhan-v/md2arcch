@@ -1,5 +1,5 @@
 // Kitten TTS 2 Pico: a small open voice model that makes speech several times faster than it is said.
-// In and out: the same as worker.js.
+// In and out: the same as worker.js, and `{ only: "load" }` in, `{ loaded: true }` out, to download it for later.
 import * as ort from "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.mjs";
 import { KokoroTTS } from "./kokoro-1.2.1.js";
 
@@ -8,26 +8,54 @@ const RATE = 24000;
 ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
 ort.env.wasm.numThreads = 1;
 
+const STORE = "md2arch-voice-model-1";
+/** Pages that wait for the same file hear here how much of it is there. */
+const news = new BroadcastChannel(STORE);
+
 /** A file, from the store of this browser once it was downloaded. `tell` hears how much is here, in percent. */
 async function file(name, tell) {
-  const store = await caches.open("md2arch-voice-model-1").catch(() => null);
-  const known = await store?.match(FROM + name);
-  if (known) return known.arrayBuffer();
+  const store = await caches.open(STORE).catch(() => null);
+  const known = async () => (await store?.match(FROM + name))?.arrayBuffer();
+  const here = await known();
+  if (here) return here;
+  const hear = ({ data }) => data.name === name && tell?.(data.progress);
+  news.addEventListener("message", hear);
+  try {
+    // Only one of all open pages downloads it. The others find it in the store.
+    return await navigator.locks.request(`${STORE} ${name}`, async () => (await known()) ?? download(name, store, tell));
+  } finally {
+    news.removeEventListener("message", hear);
+  }
+}
+
+async function download(name, store, tell) {
   const answer = await fetch(FROM + name);
   if (!answer.ok) throw new Error(`${name}: ${answer.status}`);
   const size = Number(answer.headers.get("content-length"));
   const parts = [];
   let here = 0;
+  let told = -1;
   for (const reader = answer.body.getReader(); ; ) {
     const { done, value } = await reader.read();
     if (done) break;
     parts.push(value);
     here += value.length;
-    if (size) tell?.(Math.min(100, Math.round((here / size) * 100)));
+    const progress = Math.min(100, Math.round((here / size) * 100));
+    if (!size || progress === told) continue;
+    told = progress;
+    tell?.(progress);
+    news.postMessage({ name, progress });
   }
   const whole = new Blob(parts);
   await store?.put(FROM + name, new Response(whole)).catch(() => {});
   return whole.arrayBuffer();
+}
+
+const files = (tell) => Promise.all([file("kitten_tts_2_pico_en.onnx", tell), file("voices_en.npz"), file("vocab.json")]);
+
+/** Everything that is needed later, without starting the model. The browser keeps the runtime itself. */
+async function load() {
+  await Promise.all([files(), ...["mjs", "wasm"].map(async (end) => (await fetch(`${ort.env.wasm.wasmPaths}ort-wasm-simd-threaded.${end}`)).arrayBuffer())]);
 }
 
 /** The voices are arrays in a zip file that is not compressed: 510 styles of 256 numbers each, one for each length. */
@@ -84,11 +112,7 @@ function wav(samples) {
 }
 
 async function start() {
-  const [model, voices, letters] = await Promise.all([
-    file("kitten_tts_2_pico_en.onnx", (progress) => postMessage({ progress })),
-    file("voices_en.npz"),
-    file("vocab.json"),
-  ]);
+  const [model, voices, letters] = await files((progress) => postMessage({ progress }));
   return { session: await ort.InferenceSession.create(model), voices: voicesIn(voices), letters: JSON.parse(new TextDecoder().decode(letters)) };
 }
 
@@ -108,7 +132,8 @@ let model;
 let told = false;
 let queue = Promise.resolve();
 const why = (e) => (e instanceof Error ? e.message : String(e));
-self.onmessage = ({ data: { id, text, voice } }) => {
+self.onmessage = ({ data: { id, text, voice, only } }) => {
+  if (only === "load") return void load().then(() => postMessage({ loaded: true }), (e) => postMessage({ failed: why(e) }));
   queue = queue.then(async () => {
     let ready;
     try {

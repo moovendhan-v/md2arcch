@@ -255,10 +255,30 @@ class Natural {
   }
 }
 
+const QUICK = "/voice/quick.js";
+/** Where quick.js keeps the model. */
+const MODEL = "md2arch-voice-model-1";
+let fetching: Worker | undefined;
+
+export const hasQuick = async () => (await (await caches.open(MODEL)).keys()).length >= 3;
+
+/** Downloads the quick voice for later, without starting it. */
+export function fetchQuick() {
+  if (fetching) return;
+  const worker = (fetching = new Worker(QUICK, { type: "module" }));
+  const over = () => {
+    worker.terminate();
+    fetching = undefined;
+  };
+  // Without it, it is downloaded when someone asks for the voice.
+  worker.onmessage = worker.onerror = over;
+  worker.postMessage({ only: "load" });
+}
+
 /** One of each for the whole page, so that the next diagram does not start the model again. */
 const kokoro = new Natural("/voice/worker.js", handsHere);
 /** Kitten TTS 2 Pico is made several times faster than it is said, so one is enough. */
-const kitten = new Natural("/voice/quick.js", () => 1);
+const kitten = new Natural(QUICK, () => 1);
 /** The voices of Kokoro have an underscore in their name. */
 export const naturalOf = (voice: string) => (voice.includes("_") ? kokoro : kitten);
 const naturals = [kitten, kokoro];
