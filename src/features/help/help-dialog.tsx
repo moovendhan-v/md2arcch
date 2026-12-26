@@ -47,7 +47,7 @@ export function HelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       <DialogContent className="max-h-[85dvh] overflow-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>How to write a diagram</DialogTitle>
-          <DialogDescription>Each line adds a node, a group or a connection.</DialogDescription>
+          <DialogDescription>Each line adds a node, a group or a connection. The <a href="https://md2magic.cybertechmind.com/docs/diagrams" target="_blank" rel="noopener" className="text-foreground underline underline-offset-4">documentation</a> has all of it.</DialogDescription>
         </DialogHeader>
         <dl className="flex flex-col gap-2">
           {SYNTAX.map(([name, code]) => (

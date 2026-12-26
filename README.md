@@ -3,6 +3,8 @@
 Diagrams as code, generated from your repositories and synced to GitHub.
 Architecture, flowchart, entity relationship and sequence diagrams. See [docs/PLAN.md](docs/PLAN.md).
 
+[**Documentation**](https://md2magic.cybertechmind.com/docs/diagrams)
+
 ## Quick start
 
 ```bash

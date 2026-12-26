@@ -13,10 +13,15 @@ export const LLMS = `# md2arch
 - [Icon names](${SITE}/icons.txt): AWS, Azure, Google Cloud, Kubernetes and technology logos, one name per line
 - [Md2Magic files](https://md2magic.cybertechmind.com/llms-full.txt): a document, its diagrams and its slides in one Markdown file
 
+## Guides
+
+- [Diagrams with md2arch](https://md2magic.cybertechmind.com/docs/diagrams.md): the app, saving, sharing, and diagrams made from a repository
+- [Present, read aloud and live traffic](https://md2magic.cybertechmind.com/docs/present.md): what steps, notes and the numbers in a diagram do
+
 ## Tools
 
 - [UTCP manual](${SITE}/utcp.json): the language and the icon names over plain HTTP, without a key
-- [md2arch-mcp](https://www.npmjs.com/package/md2arch-mcp): MCP or UTCP on the user's computer, to read and change the diagram that is open in their browser
+- [md2arch-mcp](https://www.npmjs.com/package/md2arch-mcp): \`npx -y md2arch-mcp\`, MCP or UTCP on the user's computer, to read and change the diagram that is open in their browser
 `;
 
 export const LLMS_FULL = `${SYNTAX}
