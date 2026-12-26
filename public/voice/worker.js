@@ -1,8 +1,9 @@
 // Makes speech away from the page, so that arrows keep moving meanwhile.
-// In: { id, text, voice }. Out: { progress }, { failed }, { id, audio } or { id, error }.
+// In: { id, text, voice }. Out: { progress }, { ready }, { failed }, { id, audio } or { id, error }.
 import { KokoroTTS } from "./kokoro-1.2.1.js";
 
 let model;
+let told = false;
 const load = () =>
   (model ??= KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
     dtype: "q8",
@@ -29,6 +30,7 @@ self.onmessage = ({ data: { id, text, voice } }) => {
       model = undefined;
       return postMessage({ failed: why(e) });
     }
+    if (!told) postMessage({ ready: (told = true) });
     try {
       const audio = (await tts.generate(text, { voice })).toWav();
       postMessage({ id, audio }, [audio]);

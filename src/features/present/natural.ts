@@ -1,0 +1,190 @@
+import { canGoOn } from "@/domain/present/voice";
+
+/** What public/voice/worker.js takes and answers. */
+type ToWorker = { id: number; text: string; voice: string };
+type FromWorker = { progress: number } | { ready: true } | { failed: string } | { id: number; audio: ArrayBuffer } | { id: number; error: string };
+
+interface Line {
+  key: string;
+  text: string;
+  voice: string;
+}
+interface Hand {
+  worker: Worker;
+  line: Line | null;
+  since: number;
+  /** It has the model, so that is in this browser and the next hand does not download it again. */
+  ready: boolean;
+}
+
+const STORE = "md2arch-voice-1";
+const KEPT = 200;
+const IDLE = 120_000;
+const keyOf = (text: string, voice: string) => `${voice} ${text}`;
+
+/** Where the sound of a line is kept. The address holds a fingerprint of the text, not the text. */
+async function addressOf(key: string) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+  return `/voice/made/${Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+async function recall(key: string): Promise<Blob | undefined> {
+  try {
+    return await (await (await caches.open(STORE)).match(await addressOf(key)))?.blob();
+  } catch {
+    // Without a store, as in some private windows, it is made again.
+    return undefined;
+  }
+}
+async function keep(key: string, sound: Blob) {
+  try {
+    const store = await caches.open(STORE);
+    await store.put(await addressOf(key), new Response(sound));
+    const all = await store.keys();
+    await Promise.all(all.slice(0, Math.max(0, all.length - KEPT)).map((old) => store.delete(old)));
+  } catch {}
+}
+
+/** Each one holds the model in memory, so a phone gets one. */
+const handsHere = () => (matchMedia("(pointer: coarse)").matches ? 1 : Math.min(3, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))));
+
+/**
+ * Kokoro, an open voice model that runs in the browser: the text is not sent anywhere. Making a sentence can take longer
+ * than saying it, so all lines are made ahead, several side by side, and what was made once is kept in this browser.
+ */
+class Natural {
+  private hands: Hand[] = [];
+  private most = 0;
+  private wanted: Line[] = [];
+  private sounds = new Map<string, string>();
+  private bad = new Set<string>();
+  private listeners = new Set<() => void>();
+  private last = 0;
+  private users = 0;
+  private idle?: ReturnType<typeof setTimeout>;
+  /** Milliseconds for one letter, from what was made so far. */
+  private pace: number | null = null;
+  /** How much of the voice is here, in percent; null when it is, or is not needed. */
+  loading: number | null = null;
+  /** It could not be loaded. */
+  broken = false;
+
+  watch(tell: () => void) {
+    this.listeners.add(tell);
+    return () => void this.listeners.delete(tell);
+  }
+  private tell() {
+    for (const tell of [...this.listeners]) tell();
+  }
+
+  /** Someone presents. Shortly after the last one is gone, the model leaves the memory. */
+  use() {
+    this.users++;
+    clearTimeout(this.idle);
+    return () => {
+      this.wanted = [];
+      if (--this.users === 0) this.idle = setTimeout(() => this.stop(), IDLE);
+    };
+  }
+
+  sound = (text: string, voice: string) => this.sounds.get(keyOf(text, voice));
+  isBad = (text: string, voice: string) => this.bad.has(keyOf(text, voice));
+  canGoOn = (texts: string[], voice: string) => canGoOn(texts.map((text) => ({ text, made: !!this.sound(text, voice) })), this.pace, Math.max(1, this.hands.length));
+
+  /** Try again after a failure. */
+  again() {
+    this.broken = false;
+    this.bad.clear();
+  }
+
+  /** Make these, the first one first. What was asked for before and is not begun is forgotten. */
+  async want(texts: string[], voice: string) {
+    const lines = [...new Set(texts)].map((text) => ({ key: keyOf(text, voice), text, voice }));
+    this.wanted = lines;
+    await Promise.all(
+      lines.map(async ({ key }) => {
+        if (this.sounds.has(key)) return;
+        const sound = await recall(key);
+        if (sound && !this.sounds.has(key)) this.sounds.set(key, URL.createObjectURL(sound));
+      }),
+    );
+    if (this.wanted !== lines) return;
+    this.tell();
+    this.pump();
+  }
+
+  private pump() {
+    if (this.broken) return;
+    const making = new Set(this.hands.map((h) => h.line?.key));
+    const open = this.wanted.filter(({ key }) => !this.sounds.has(key) && !this.bad.has(key) && !making.has(key));
+    this.most ||= handsHere();
+    while (open.length) {
+      let hand = this.hands.find((h) => !h.line);
+      if (!hand) {
+        if (this.hands.length >= this.most || (this.hands.length && !this.hands[0].ready)) return;
+        hand = this.hire();
+      }
+      const line = open.shift()!;
+      hand.line = line;
+      hand.since = performance.now();
+      hand.worker.postMessage({ id: ++this.last, text: line.text, voice: line.voice } satisfies ToWorker);
+    }
+  }
+
+  private hire(): Hand {
+    const hand: Hand = { worker: new Worker("/voice/worker.js", { type: "module" }), line: null, since: 0, ready: false };
+    const first = !this.hands.length;
+    const gone = () => {
+      hand.worker.terminate();
+      if (!this.hands.includes(hand)) return;
+      this.hands = this.hands.filter((h) => h !== hand);
+      // One less, for instance where the memory is full, is still enough. Its line is made by another.
+      if (this.hands.length) this.most = this.hands.length;
+      else this.broken = true;
+      this.loading = null;
+      this.tell();
+      this.pump();
+    };
+    hand.worker.onerror = gone;
+    hand.worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      if ("progress" in data) {
+        if (!first) return;
+        this.loading = data.progress < 100 ? data.progress : null;
+        return this.tell();
+      }
+      if ("ready" in data) {
+        hand.ready = true;
+        // Its first line waited for the model, which says nothing about the next.
+        hand.since = performance.now();
+        if (first) this.loading = null;
+        this.tell();
+        return this.pump();
+      }
+      if ("failed" in data) return gone();
+      const line = hand.line;
+      hand.line = null;
+      if (line && "audio" in data) {
+        const sound = new Blob([data.audio], { type: "audio/wav" });
+        this.sounds.set(line.key, URL.createObjectURL(sound));
+        void keep(line.key, sound);
+        const took = (performance.now() - hand.since) / line.text.length;
+        this.pace = this.pace === null ? took : this.pace * 0.5 + took * 0.5;
+      } else if (line) this.bad.add(line.key);
+      this.tell();
+      this.pump();
+    };
+    this.hands.push(hand);
+    return hand;
+  }
+
+  private stop() {
+    for (const { worker } of this.hands) worker.terminate();
+    this.hands = [];
+    this.wanted = [];
+    this.loading = null;
+    for (const url of this.sounds.values()) URL.revokeObjectURL(url);
+    this.sounds.clear();
+  }
+}
+
+/** One for the whole page, so that the next diagram does not start the model again. */
+export const natural = new Natural();
