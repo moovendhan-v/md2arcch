@@ -10,8 +10,8 @@ describe("presenting", () => {
   it("goes by the numbers on the connections", () => {
     const m = momentsOf(`${HEAD}2b. api -> queue : publish\n1. web -> api : GET /orders\n2a. api -> db : SQL`);
     expect(m).toEqual([
-      { edges: [1], title: "Web app → API", text: "GET /orders", say: "Web app to API: GET /orders" },
-      { edges: [2, 0], title: "API → Database, Queue", text: "SQL · publish", say: "API to Database, Queue: SQL, publish" },
+      { edges: [1], title: "Web app → API", text: "GET /orders", say: "Web app to API: GET /orders", told: false },
+      { edges: [2, 0], title: "API → Database, Queue", text: "SQL · publish", say: "API to Database, Queue: SQL, publish", told: false },
     ]);
   });
   it("finds an order where there are no numbers", () => {
