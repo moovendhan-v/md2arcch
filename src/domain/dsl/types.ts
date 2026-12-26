@@ -56,6 +56,8 @@ export interface DiagramEdge {
   /** Chosen by hand. Without them it finds its place by itself. */
   fromAt?: Anchor;
   toAt?: Anchor;
+  /** Its line as it was moved by hand, in steps; only with both sides. */
+  path?: number[];
 }
 
 export interface Diagram {

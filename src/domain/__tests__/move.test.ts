@@ -4,7 +4,8 @@ import { write } from "@/domain/dsl/write";
 import { highlightMarkdown } from "@/domain/editor/highlight-markdown";
 import { duplicateNode, moveTo, nudge, setDirection, tidy } from "@/domain/editor/node-edit";
 import { layout, layoutNow } from "@/domain/layout";
-import { freeSteps, STEP } from "@/domain/layout/moved";
+import { STEP } from "@/domain/layout/bend";
+import { freeSteps } from "@/domain/layout/moved";
 import { runsThrough } from "@/domain/layout/route";
 import { TEMPLATES } from "@/data/templates";
 

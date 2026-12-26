@@ -23,7 +23,7 @@ import type { Direction } from "@/domain/dsl/types";
 import { addGroup, addNode, connect, duplicateNode, editEdge, editGroup, editNode, moveTo, nameNode, nudge, removeNode, setDirection, splitEdge, tidy, ungroup, type Look, type Place } from "@/domain/editor/node-edit";
 import { clearSteps, continueSteps, numberSteps, shiftSteps, tidySteps } from "@/domain/editor/steps";
 import { layout } from "@/domain/layout";
-import { freeSteps } from "@/domain/layout/moved";
+import { freeSteps, isMoved } from "@/domain/layout/moved";
 import { PALETTES } from "@/domain/render/palette";
 import { AgentsPanel, ReviewBar, WaitingBar } from "@/features/agents/agents-panel";
 import { accepted } from "@/features/agents/link";
@@ -264,7 +264,7 @@ function Studio() {
         change(nudge(next, id, ...freeSteps(there, id, at.x + (into?.x ?? 0) - own.x, at.y + (into?.y ?? 0) - own.y)));
       }, () => change(next));
     },
-    edge: (index, look) => change(editEdge(doc.source, index, look)),
+    edge: (index, look) => change(editEdge(look.path ? asSeen : doc.source, index, look)),
     remove: (s, deep) => {
       if (s.kind === "edge") change(without(editEdge(doc.source, s.index, null)));
       else if (s.kind === "group" && !deep) change(without(ungroup(doc.source, s.id)));
@@ -451,7 +451,7 @@ function Studio() {
                 tool={tool}
                 onTool={setTool}
                 adder={adder}
-                onTidy={!looking && [...diagram.nodes, ...diagram.groups].some((x) => x.move) ? () => change(tidy(doc.source)) : undefined}
+                onTidy={!looking && isMoved(diagram) ? () => change(tidy(doc.source)) : undefined}
                 marks={looking && !before ? shown.marks : undefined}
                 onDirection={looking || diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
                 selection={selection}

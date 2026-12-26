@@ -58,9 +58,10 @@ URL to `<worker URL>/api/auth/github/callback`.
 - **Boundaries:** VPC, subnet, region, resource group, namespace and more. Drag nodes and boundaries between them,
   or select several nodes with Shift and draw one around them.
 - **Edit on the diagram:** click a node, boundary or connection for its tools. Double-click renames, or adds a
-  service on empty space. Drag a node's **+** or one of its dots to connect it. Drag either end of a
-  connection to another node or boundary to point it there. With a connection selected, click a dot to choose the side
-  it leaves or arrives on; there are three on each side. The text keeps it as `[from: right, to: top-left]`. The code changes with every edit.
+  service on empty space. Drag a node's **+** or one of its dots to connect it. Drag a
+  connection to move that piece of its line; the rest stretches with it. Drag either end along the edge to choose where it
+  leaves or arrives, or onto another node or boundary. The text keeps it as `[from: right, to: top-left, path: +5-12]`,
+  and **Straighten** lets it find its own way again. The code changes with every edit.
 - **Components:** next to the code, the same diagram as a list: sections with their components, and the connections.
   Rename, change icons, add, connect, or drag a component to another section. The code follows, so there is no syntax to remember.
 - **Undo and redo:** Ctrl/⌘ Z and Ctrl/⌘ Shift Z cover the code and the diagram in one history.

@@ -77,6 +77,16 @@ export function nudge(source: string, id: string, dx: number, dy: number): strin
 
 /** Everything back to where it goes by itself, or only one thing. */
 export function tidy(source: string, only?: string): string {
+  if (!only) {
+    const lines = scan(source);
+    source = source
+      .split("\n")
+      .map((raw, i) => {
+        const l = lines[i];
+        return l.kind === "edge" && l.style.path ? indentOf(raw) + writeEdge(l.ids, l.arrows, l.label, l.step, { ...l.style, path: undefined }) + commentOf(raw) : raw;
+      })
+      .join("\n");
+  }
   return scan(source).reduce((text, l) => ("attrs" in l && (!only || l.id === only) && l.attrs.some((a) => /^move\s*:/.test(a)) ? edit(text, l.id, { move: null }, l.kind === "group") : text), source);
 }
 
@@ -202,7 +212,7 @@ export function writeEdge(chain: string[], arrows: string[], label?: string, ste
 }
 
 /** What is said about a chain, for its connections from `start` up to `end`. */
-export const partOf = (l: Extract<Line, { kind: "edge" }>, start: number, end: number): EdgeStyle => ({ color: l.style.color, fromAt: start === 0 ? l.style.fromAt : undefined, toAt: end === l.arrows.length ? l.style.toAt : undefined });
+export const partOf = (l: Extract<Line, { kind: "edge" }>, start: number, end: number): EdgeStyle => ({ color: l.style.color, fromAt: start === 0 ? l.style.fromAt : undefined, toAt: end === l.arrows.length ? l.style.toAt : undefined, path: l.arrows.length === 1 ? l.style.path : undefined });
 
 /** Drop connections from a chain; what remains stays in as few chains as possible. */
 function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolean): string[] {
@@ -294,6 +304,8 @@ export interface EdgeLook {
   /** Where it leaves and arrives; null lets it find its place by itself, as does a new `from` or `to`. */
   fromAt?: Anchor | null;
   toAt?: Anchor | null;
+  /** The way of its line. It goes when one of its ends changes, unless a new one is given. */
+  path?: number[] | null;
   /** null removes it. */
   step?: string | null;
   color?: string | null;
@@ -324,10 +336,12 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const [a, b] = look?.reverse ? [now.toAt, now.fromAt] : [now.fromAt, now.toAt];
     const fromAt = look?.fromAt === undefined ? (look?.from ? undefined : a) : (look.fromAt ?? undefined);
     const toAt = look?.toAt === undefined ? (look?.to ? undefined : b) : (look.toAt ?? undefined);
+    const moved = look && (look.reverse || look.from || look.to || look.via || look.fromAt !== undefined || look.toAt !== undefined);
+    const path = look?.path === undefined ? (moved ? undefined : now.path) : (look.path ?? undefined);
     // The label stays on the first half.
     const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow], undefined, undefined, { color, toAt })] : [];
     if (look?.via) pair[1] = look.via;
-    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined), { color, fromAt, toAt: look.via ? undefined : toAt }), ...rest] : [];
+    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined), { color, fromAt, toAt: look.via ? undefined : toAt, path }), ...rest] : [];
     const text = [...before, ...own, ...after];
     const next = lines.toSpliced(i, 1, ...text.map((t, k) => indentOf(lines[i]) + t + (k === 0 ? commentOf(lines[i]) : ""))).join("\n");
     return keepNodes(source, next);
