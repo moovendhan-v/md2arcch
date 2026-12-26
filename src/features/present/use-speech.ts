@@ -1,11 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { bestVoice, inOrder } from "@/domain/present/voice";
-import { natural } from "./natural";
+import { naturalOf, naturals } from "./natural";
 
 /** `off`, the voice of the device, or one of the natural voices. */
 export type Voice = "off" | "device" | NaturalVoice;
-export const NATURAL_VOICES = [["af_heart", "Heart", "American"], ["am_michael", "Michael", "American"], ["bf_emma", "Emma", "British"], ["bm_george", "George", "British"]] as const;
-export type NaturalVoice = (typeof NATURAL_VOICES)[number][0];
+/** Made faster than they are said. */
+export const QUICK_VOICES = [["eleanor", "Eleanor", "Calm"], ["otis", "Otis", "Deep"], ["edith", "Edith", "Older, soft"], ["frank", "Frank", "Older, rough"]] as const;
+/** From a model ten times as large, which takes a while to make each sentence. */
+export const FULL_VOICES = [["af_heart", "Heart", "American"], ["am_michael", "Michael", "American"], ["bf_emma", "Emma", "British"], ["bm_george", "George", "British"]] as const;
+export type NaturalVoice = (typeof QUICK_VOICES | typeof FULL_VOICES)[number][0];
 export const isNatural = (v: Voice): v is NaturalVoice => v !== "off" && v !== "device";
 /** They come with the website, so there are none in the VS Code extension. */
 export const hasNatural = () => location.protocol.startsWith("http");
@@ -57,19 +60,23 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   useEffect(() => {
     if (!playing) begun.current = false;
   }, [playing]);
-  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !natural.canGoOn(lines.slice(at), voice));
+  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !naturalOf(voice).canGoOn(lines.slice(at), voice));
   const speaks = useEffectEvent(() => {
     if (playing) begun.current = true;
   });
 
-  useEffect(() => natural.use(), []);
-  useEffect(() => natural.again(), [voice]);
+  useEffect(() => {
+    const leave = naturals.map((n) => n.use());
+    return () => leave.forEach((go) => go());
+  }, []);
+  useEffect(() => naturalOf(voice).again(), [voice]);
 
   useEffect(() => {
     if (voice === "off") return;
     const text = lines[at];
     const finished = () => done(at);
     if (!isNatural(voice) || problem) return sayWithDevice(text, finished);
+    const natural = naturalOf(voice);
     const audio = new Audio();
     audio.onended = finished;
     let since = Date.now();
