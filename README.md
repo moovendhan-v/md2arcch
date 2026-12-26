@@ -21,6 +21,12 @@ whose callback URL is `<app URL>/api/auth/github/callback`.
 | `npm run typecheck` / `lint` | TypeScript and ESLint |
 | `npm run build` | Production build |
 
+## For AI tools
+
+`/llms.txt` says where everything is, `/llms-full.txt` is the language with examples, `/icons.txt` has every icon name, and `/utcp.json` is a
+[UTCP](https://utcp.io) manual for the last two. They are fixed files made from `src/domain/agent`. Tools that change an open diagram run on
+the user's computer: see [md2arch-mcp](packages/mcp/README.md).
+
 ## Deploy to Cloudflare Workers
 
 `wrangler.jsonc` deploys a Worker named `md2arcch`. In Cloudflare's Git integration keep the build
