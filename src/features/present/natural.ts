@@ -48,12 +48,17 @@ async function keep(key: string, sound: Blob) {
 const handsHere = () => (matchMedia("(pointer: coarse)").matches ? 1 : Math.min(3, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2))));
 
 /**
- * Kokoro, an open voice model that runs in the browser: the text is not sent anywhere. Making a sentence can take longer
+ * An open voice model that runs in the browser: the text is not sent anywhere. Making a sentence can take longer
  * than saying it, so all lines are made ahead, several side by side, and what was made once is kept in this browser.
  */
 class Natural {
   private hands: Hand[] = [];
-  private most = 0;
+
+  /** `script` runs the model, and `most` says how many of them at most. */
+  constructor(
+    private script: string,
+    private most: () => number,
+  ) {}
   private wanted: Line[] = [];
   private sounds = new Map<string, string>();
   private bad = new Set<string>();
@@ -116,11 +121,11 @@ class Natural {
     if (this.broken) return;
     const making = new Set(this.hands.map((h) => h.line?.key));
     const open = this.wanted.filter(({ key }) => !this.sounds.has(key) && !this.bad.has(key) && !making.has(key));
-    this.most ||= handsHere();
+    const most = this.most();
     while (open.length) {
       let hand = this.hands.find((h) => !h.line);
       if (!hand) {
-        if (this.hands.length >= this.most || (this.hands.length && !this.hands[0].ready)) return;
+        if (this.hands.length >= most || (this.hands.length && !this.hands[0].ready)) return;
         hand = this.hire();
       }
       const line = open.shift()!;
@@ -131,14 +136,15 @@ class Natural {
   }
 
   private hire(): Hand {
-    const hand: Hand = { worker: new Worker("/voice/worker.js", { type: "module" }), line: null, since: 0, ready: false };
+    const hand: Hand = { worker: new Worker(this.script, { type: "module" }), line: null, since: 0, ready: false };
     const first = !this.hands.length;
     const gone = () => {
       hand.worker.terminate();
       if (!this.hands.includes(hand)) return;
       this.hands = this.hands.filter((h) => h !== hand);
+      const fewer = this.hands.length;
       // One less, for instance where the memory is full, is still enough. Its line is made by another.
-      if (this.hands.length) this.most = this.hands.length;
+      if (this.hands.length) this.most = () => fewer;
       else this.broken = true;
       this.loading = null;
       this.tell();
@@ -186,5 +192,10 @@ class Natural {
   }
 }
 
-/** One for the whole page, so that the next diagram does not start the model again. */
-export const natural = new Natural();
+/** One of each for the whole page, so that the next diagram does not start the model again. */
+const kokoro = new Natural("/voice/worker.js", handsHere);
+/** Kitten TTS 2 Pico is made several times faster than it is said, so one is enough. */
+const kitten = new Natural("/voice/quick.js", () => 1);
+/** The voices of Kokoro have an underscore in their name. */
+export const naturalOf = (voice: string) => (voice.includes("_") ? kokoro : kitten);
+export const naturals = [kitten, kokoro];

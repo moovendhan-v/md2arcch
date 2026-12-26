@@ -17,7 +17,7 @@ import { useMedia } from "@/hooks/use-media";
 import { useUi } from "@/stores/ui";
 import { fullScreen, useDrag, ZoomBar } from "./canvas";
 import { Live, ModeSwitch } from "./live";
-import { canSpeak, hasNatural, isNatural, NATURAL_VOICES, useSpeech, type Voice } from "./use-speech";
+import { canSpeak, hasNatural, isNatural, FULL_VOICES, QUICK_VOICES, useSpeech, type Voice } from "./use-speech";
 
 interface Props {
   name: string;
@@ -215,8 +215,13 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
                     {hasNatural() && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural voices, in English. The first time downloads about 90 MB. Each step is made once and kept in this browser, and your text stays here.</DropdownMenuLabel>
-                        {NATURAL_VOICES.map(([id, name, from]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{from}</span></DropdownMenuRadioItem>)}
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural and quick, in English. The first time downloads about 20 MB.</DropdownMenuLabel>
+                        {QUICK_VOICES.map(([id, name, how]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{how}</span></DropdownMenuRadioItem>)}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural and fuller, but each step takes a while to make the first time. Downloads about 90 MB.</DropdownMenuLabel>
+                        {FULL_VOICES.map(([id, name, how]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{how}</span></DropdownMenuRadioItem>)}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Your text stays in this browser.</DropdownMenuLabel>
                       </>
                     )}
                   </DropdownMenuRadioGroup>
