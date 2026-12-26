@@ -72,6 +72,18 @@ describe("live traffic", () => {
     const w = run(plan(`u "Users"\nlb "Load balancer"\na\nb\nc "Cache"\nd "Database"\nu -> lb\nlb -> a\nlb -> b\na -> c : 80%\na -> d : 20%`), 100, 1);
     expect([w.parts.a.in, w.parts.b.in, w.parts.c.in, w.parts.d.in]).toEqual([50, 50, 40, 10]);
   });
+  it("lets a worker share its time between its queues, and turns nothing away that can wait", () => {
+    const p = plan(`u "Users"\ngate "Gateway"\nsmall "Codes" [icon: kafka]\nbig "Orders" [icon: kafka]\nbulk "Sale" [icon: kafka]\nw "Worker" [handles: 100/s, scale: 1]\nu -> gate\ngate -> small : 5%\ngate -> big : 65%\ngate -> bulk : 30%\nsmall -> w\nbig -> w\nbulk -> w`);
+    let w = newWorld(p);
+    for (let i = 0; i < 100; i++) {
+      w = advance(p, w, 200, 0.1);
+      expect(totals(p, w).failed).toBeCloseTo(0);
+    }
+    expect(w.parts.w.in).toBeCloseTo(100);
+    expect(w.parts.small.waiting).toBe(0);
+    expect(w.parts.big.waiting).toBeGreaterThan(w.parts.bulk.waiting);
+    expect(totals(p, run(p, 10, 20, w)).waiting).toBe(0);
+  });
   it("does not grow without end in a circle, and goes into groups", () => {
     const w = run(plan(`u "Users"\ngroup g "Cluster" {\n  a "Server A" [handles: 500/s]\n  b\n}\nu -> g\na -> b\nb -> a`), 100, 5);
     expect([w.parts.a.in, w.parts.b.in]).toEqual([100, 100]);
