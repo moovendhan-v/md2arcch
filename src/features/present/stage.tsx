@@ -6,18 +6,19 @@ import { DiagramScene, EdgeText } from "@/components/diagram/diagram-scene";
 import { calm } from "@/components/diagram/use-tween";
 import { useView } from "@/components/diagram/use-view";
 import { Button } from "@/components/ui/button";
-import { momentsOf, type Moment } from "@/domain/present/moments";
+import { introOf, momentsOf, type Moment } from "@/domain/present/moments";
 import type { Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
 import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
 import { useUi } from "@/stores/ui";
+import { bestVoice } from "@/domain/present/voice";
 
 interface Props {
   name: string;
   source: string;
-  /** The text under the diagram, where a numbered list can say what happens in each step. */
+  /** The text around the diagram, which can say what happens in each step. */
   notes: string;
   palette: Palette;
   /** Go to the page after this one, or before it. */
@@ -74,10 +75,12 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene }: Prop
   const root = useRef<HTMLDivElement>(null);
   const grab = useRef<{ x: number; y: number } | null>(null);
 
-  const say = moment?.say ?? `${name}. ${last} ${last === 1 ? "step" : "steps"}.`;
+  const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
+  const say = moment?.say ?? intro.say;
   useEffect(() => {
     if (!aloud) return;
     const words = new SpeechSynthesisUtterance(say);
+    words.voice = bestVoice(speechSynthesis.getVoices(), navigator.language);
     words.onend = words.onerror = () => setSpoken(at);
     // Some browsers drop what is said right after stopping what came before.
     const wait = setTimeout(() => speechSynthesis.speak(words), 80);
@@ -107,10 +110,10 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene }: Prop
   useEffect(() => {
     if (!playing) return;
     // A voice that never says it is done must not stop everything.
-    const wait = aloud ? (heard ? 600 : drawn + 4000 + say.length * 130) : drawn + reading(moment?.text || say);
+    const wait = aloud ? (heard ? 600 : drawn + 4000 + say.length * 130) : drawn + reading(moment ? moment.text || say : intro.text || say);
     const timer = setTimeout(() => onward(), wait);
     return () => clearTimeout(timer);
-  }, [playing, at, aloud, heard, drawn, say, moment]);
+  }, [playing, at, aloud, heard, drawn, say, moment, intro]);
 
   const fullScreen = () => {
     const el = root.current?.closest<HTMLElement>("[data-full]") ?? root.current;
@@ -206,8 +209,8 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene }: Prop
             <div aria-live={aloud ? "off" : "polite"} className="flex h-14 min-w-0 flex-1 items-center gap-3">
               {moment ? <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground tabular-nums">{at}</span> : null}
               <div className="max-h-14 min-w-0 overflow-y-auto">
-                <p className={moment?.text ? "text-sm text-muted-foreground" : "text-base font-semibold"}>{moment?.title ?? name}</p>
-                <p className={moment?.text ? "text-base leading-snug font-medium text-balance" : "text-sm text-muted-foreground"}>{moment ? moment.text : `${last} ${last === 1 ? "step" : "steps"}. Press Play, or go through them with the arrow keys.`}</p>
+                <p className={(moment ?? intro).text ? "text-sm text-muted-foreground" : "text-base font-semibold"}>{moment?.title ?? name}</p>
+                <p className={(moment ?? intro).text ? "text-base leading-snug font-medium text-balance" : "text-sm text-muted-foreground"}>{moment ? moment.text : intro.text || `${last} ${last === 1 ? "step" : "steps"}. Press Play, or go through them with the arrow keys.`}</p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">

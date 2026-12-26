@@ -65,9 +65,17 @@ URL to `<worker URL>/api/auth/github/callback`.
 - **Components:** next to the code, the same diagram as a list: sections with their components, and the connections.
   Rename, change icons, add, connect, or drag a component to another section. The code follows, so there is no syntax to remember.
 - **Present:** the diagram stays where it is while its arrows draw themselves, one step after the other. Go through them with
-  the arrow keys, or press Play. It can read each step aloud with the browser's own voice (off until you turn it on).
-  Steps follow the numbers on the connections, or the order things happen. A numbered list under the diagram, with one
-  item for each step, says what happens in each.
+  the arrow keys, or press Play. It can read each step aloud, with the most natural voice
+  the device has (off until you turn it on; V mutes it).
+  Steps follow the numbers on the connections, or the order things happen. A numbered list beside the diagram, with one
+  item for each step, says what happens in each. So do lines like these, also inside `<!-- -->`, where GitHub hides them:
+
+  | In the Markdown | Shown | Read aloud |
+  | --- | --- | --- |
+  | `@summary How an order is paid.` | before the first step | yes |
+  | `@note 2: The API checks the stock.` | in step 2 | yes |
+  | `@audio 2: Now the API looks at the stock.` | no | in step 2, instead of what is shown |
+
 - **Share a link:** the whole workspace, or one page, packed into the link after the `#`, so it never reaches a server.
   Whoever opens it can present it, read it as a document, or edit a copy, without an account. Optional password and expiry date.
 - **Undo and redo:** Ctrl/⌘ Z and Ctrl/⌘ Shift Z cover the code and the diagram in one history.

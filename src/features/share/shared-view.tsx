@@ -136,7 +136,7 @@ function Shown({ shared }: { shared: Shared }) {
       {view === "diagram" && page ? (
         <>
           <PageRow pages={pages} at={at} onPick={setAt} />
-          <Stage key={page.id} name={page.name} source={page.source} notes={page.after} palette={palette} onNext={at + 1 < pages.length ? () => setAt(at + 1) : undefined} onPrevious={at > 0 ? () => setAt(at - 1) : undefined} />
+          <Stage key={page.id} name={page.name} source={page.source} notes={`${page.before}\n${page.after}`} palette={palette} onNext={at + 1 < pages.length ? () => setAt(at + 1) : undefined} onPrevious={at > 0 ? () => setAt(at - 1) : undefined} />
         </>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto bg-muted/60 p-3 sm:p-6"><Paper space={space} pages={pages} palette={palette} /></div>

@@ -5,6 +5,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DiagramScene } from "@/components/diagram/diagram-scene";
 import { viewBox } from "@/domain/layout/types";
+import { remarksIn } from "@/domain/present/moments";
 import { parseTitle } from "@/domain/document/blocks";
 import { parse } from "@/domain/dsl/parse";
 import { layout } from "@/domain/layout";
@@ -30,7 +31,10 @@ const PARTS: Components = {
   img: ({ src, alt }) => (typeof src === "string" && /^https:/.test(src) ? <img src={src} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" /> : <em>{alt}</em>),
 };
 
-const Text = ({ children }: { children: string }) => (children.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={PARTS}>{children}</Markdown> : null);
+const Text = ({ children }: { children: string }) => {
+  const text = remarksIn(children).rest;
+  return text.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={PARTS}>{text}</Markdown> : null;
+};
 
 function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdit?(): void }) {
   const { data: scene, error } = useQuery({
