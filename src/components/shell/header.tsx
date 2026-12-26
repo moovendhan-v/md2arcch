@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleHelp, Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plug, Plus, Search, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/services/api";
+import { AppItems, AppSwitcher } from "./app-switcher";
 import { Breadcrumb } from "./breadcrumb";
 import { ViewSwitch } from "./view-switch";
 
@@ -44,8 +45,7 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-background px-2 py-2 sm:px-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      {/* Md2Magic puts its app switcher here. */}
-      <span data-md2magic-slot="" className="flex shrink-0 items-center empty:hidden" />
+      <AppSwitcher />
       <strong className="flex items-center gap-2 pr-1 text-base max-sm:hidden">
         <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
           <rect width="24" height="24" rx="7" className="fill-primary" />
@@ -82,7 +82,7 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="More actions" title="More"><MoreVertical /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuItem onSelect={onSearch}><Search /> Search <DropdownMenuShortcut>Ctrl K</DropdownMenuShortcut></DropdownMenuItem>
             <DropdownMenuItem onSelect={onNew}><Plus /> New workspace</DropdownMenuItem>
             <DropdownMenuItem className="lg:hidden" onSelect={onAgents}><Plug /> Agents{waiting ? ` (${waiting} waiting)` : ""}</DropdownMenuItem>
@@ -95,6 +95,10 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onTheme}>{resolvedTheme === "dark" ? <Sun /> : <Moon />} Toggle theme</DropdownMenuItem>
             <DropdownMenuItem onSelect={onHelp}><CircleHelp /> Syntax and shortcuts</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Switch app</DropdownMenuLabel>
+            <AppItems />
+            <DropdownMenuSeparator />
             {user && <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out {user.login}</DropdownMenuItem>}
             {!user && me.data?.configured && (
               <DropdownMenuItem asChild><a href="/api/auth/github/login">Sign in with GitHub</a></DropdownMenuItem>

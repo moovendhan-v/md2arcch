@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { Service } from "@/data/services";
-import type { DiagramKind, Shape } from "@/domain/dsl/types";
+import type { DiagramEdge, DiagramKind, Shape } from "@/domain/dsl/types";
 import { isCard } from "@/domain/layout/size";
 import { isStep } from "@/domain/editor/steps";
 import type { EdgeLook, Look, Place } from "@/domain/editor/node-edit";
@@ -26,7 +26,8 @@ export interface CanvasActions {
   duplicate(id: string): void;
   /** Add free text and ask for its words. */
   write(place: Place): void;
-  connect(from: string, to: string): void;
+  /** `at`: the dots it was drawn between, where they matter. */
+  connect(from: string, to: string, at?: Pick<DiagramEdge, "fromAt" | "toAt">): void;
   rename(id: string, label: string): void;
   style(selection: Selection, look: Look): void;
   /** Move things by hand, in steps from where they are. */

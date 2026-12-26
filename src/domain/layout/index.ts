@@ -11,12 +11,12 @@ const TITLE = 52;
 
 /** The last drawings as they were before anything was moved by hand. */
 const known = new Map<string, Scene>();
-const keyOf = (d: Diagram) => JSON.stringify(d, (k, v) => (k === "move" ? undefined : v));
+const keyOf = (d: Diagram) => JSON.stringify(d, (k, v) => (k === "move" || k === "fromAt" || k === "toAt" ? undefined : v));
 
 export async function layout(d: Diagram): Promise<Scene> {
   if (d.kind === "sequence") return titled(layoutSequence(d), d);
   const key = keyOf(d);
-  const base = known.get(key) ?? (await layoutGraph(d));
+  const base = known.get(key) ?? (await layoutGraph({ ...d, edges: d.edges.map((e) => ({ ...e, fromAt: undefined, toAt: undefined })) }));
   known.delete(key);
   known.set(key, base);
   if (known.size > 12) known.delete(known.keys().next().value!);

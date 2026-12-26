@@ -10,12 +10,13 @@ const HEAD = 52;
 /** What is put beside something else keeps this much room. */
 const GAP = 12;
 
+const isPinned = (e: Diagram["edges"][number]) => !!(e.fromAt || e.toAt);
 export const hasMoves = (d: Pick<Diagram, "nodes" | "groups">) => [...d.nodes, ...d.groups].some((x) => x.move);
 
 /** The drawing with everything where it was put by hand. Boundaries grow and shrink with what is in them. */
 export function applyMoves(base: Scene, d: Diagram): Scene {
-  if (!hasMoves(d)) return base;
-  const scene: Scene = { ...base, nodes: base.nodes.map((n) => ({ ...n })), groups: base.groups.map((g) => ({ ...g })), edges: base.edges.map((e) => ({ ...e })) };
+  if (!hasMoves(d) && !d.edges.some(isPinned)) return base;
+  const scene: Scene = { ...base, nodes: base.nodes.map((n) => ({ ...n })), groups: base.groups.map((g) => ({ ...g })), edges: base.edges.map((e, i) => ({ ...e, fromAt: d.edges[i]?.fromAt, toAt: d.edges[i]?.toAt })) };
   const nodes = new Map(scene.nodes.map((n) => [n.id, n]));
   const groups = new Map(scene.groups.map((g) => [g.id, g]));
   /** How far each thing went; null once its size changed too. */
@@ -52,6 +53,22 @@ export function applyMoves(base: Scene, d: Diagram): Scene {
   };
   visit(undefined, 0, 0);
 
+  // Between the name of a group and what a connection reaches from above there must be room.
+  const under = new Set(d.edges.flatMap((e) => [...(e.fromAt?.startsWith("top") ? [e.from] : []), ...(e.toAt?.startsWith("top") ? [e.to] : [])]));
+  const raise = (parent: string | undefined) => {
+    for (const g of d.groups.filter((x) => x.parent === parent)) {
+      raise(g.id);
+      const box = groups.get(g.id);
+      const own = [...d.nodes, ...d.groups].filter((x) => x.parent === g.id);
+      const y = Math.min(...own.map((x) => (nodes.get(x.id) ?? groups.get(x.id)!).y - HEAD - (under.has(x.id) ? 20 : 0)));
+      if (!box || y >= box.y) continue;
+      box.height += box.y - y;
+      box.y = y;
+      went.set(g.id, null);
+    }
+  };
+  if (under.size) raise(undefined);
+
   const moved = [...scene.nodes].filter((n) => {
     const by = went.get(n.id);
     return by && (by.x || by.y);
@@ -59,7 +76,7 @@ export function applyMoves(base: Scene, d: Diagram): Scene {
   const again: number[] = [];
   scene.edges.forEach((e, i) => {
     const [a, b] = [went.get(e.from), went.get(e.to)];
-    if (!a || !b || a.x !== b.x || a.y !== b.y) return void again.push(i);
+    if (isPinned(e) || !a || !b || a.x !== b.x || a.y !== b.y) return void again.push(i);
     const by = (p: Point) => ({ x: p.x + a.x, y: p.y + a.y });
     e.points = e.points.map(by);
     e.labelAt &&= by(e.labelAt);

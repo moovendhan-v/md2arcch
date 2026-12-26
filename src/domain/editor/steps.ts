@@ -1,6 +1,6 @@
 import { parse, STEP, stepAfter, stripComment } from "@/domain/dsl/parse";
 import type { DiagramEdge } from "@/domain/dsl/types";
-import { writeEdge } from "./node-edit";
+import { partOf, writeEdge } from "./node-edit";
 import { scan } from "./scan";
 
 /** The numbers on connections that say what comes next: 1, 2, then 3a and 3b side by side. */
@@ -26,7 +26,7 @@ export function setSteps(source: string, steps: Steps): string {
       let start = 0;
       for (let k = 1; k <= own.length; k++) {
         if (k < own.length && own[k] === stepAfter(own[k - 1])) continue;
-        out.push(writeEdge(l.ids.slice(start, k + 1), l.arrows.slice(start, k), l.label, own[start], l.color));
+        out.push(writeEdge(l.ids.slice(start, k + 1), l.arrows.slice(start, k), l.label, own[start], partOf(l, start, k)));
         start = k;
       }
       const indent = /^\s*/.exec(raw)![0];

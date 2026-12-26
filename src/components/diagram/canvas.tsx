@@ -4,11 +4,12 @@ import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, ListOrdered, Maximize
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import type { DiagramKind, Direction } from "@/domain/dsl/types";
+import type { Anchor, DiagramKind, Direction } from "@/domain/dsl/types";
 import type { Place } from "@/domain/editor/node-edit";
 import type { Box, Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { freeSteps, STEP } from "@/domain/layout/moved";
+import { anchorAt, anchorsOf } from "@/domain/layout/route";
 import { roundedPath } from "@/domain/render/path";
 import { DiagramScene } from "./diagram-scene";
 import { focusStyle } from "./focus-style";
@@ -62,10 +63,19 @@ type Drag =
   | { type: "press"; x: number; y: number; hit: Selection | null; moved: boolean }
   | { type: "carry"; id: string; group: boolean; many?: string[]; x: number; y: number; moved: boolean }
   | { type: "sweep"; x: number; y: number; moved: boolean }
-  | { type: "connect"; from: string; x: number; y: number; moved: boolean }
+  | { type: "connect"; from: string; at?: Anchor; x: number; y: number; moved: boolean }
+  /** A press on a dot of something the chosen connection joins. */
+  | { type: "dot"; index: number; side: Side; at: Anchor; x: number; y: number; moved: boolean }
   /** One end of a connection, on its way to another node. */
   | { type: "end"; index: number; side: Side; x: number; y: number; moved: boolean };
 type Side = "from" | "to";
+/** What an end let go here would be joined to, and at which of its dots. */
+interface Drop {
+  over: string | null;
+  dot: Anchor | null;
+}
+const NOWHERE: Drop = { over: null, dot: null };
+const SIDE_NAMES = ["right", "left", "top", "bottom"] as const;
 
 const inside = (b: Box, p: Point) => p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height;
 
@@ -151,9 +161,9 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   const mine = useMine();
   const { svg, view, fit, focus, pan, zoom, reveal, hold } = useView(target);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [wire, setWire] = useState<(Point & { from: string; over: string | null }) | null>(null);
+  const [wire, setWire] = useState<(Point & Drop & { from: string; at?: Anchor }) | null>(null);
   /** An end of a connection that is being dragged, and what it would be joined to. */
-  const [loose, setLoose] = useState<(Point & { index: number; side: Side; over: string | null }) | null>(null);
+  const [loose, setLoose] = useState<(Point & Drop & { index: number; side: Side }) | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   /** A node or group on its way to another group. */
   const [carry, setCarry] = useState<{ ids: string[]; dx: number; dy: number; over: string | null } | null>(null);
@@ -215,16 +225,37 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     const far = (q: Point) => Math.hypot(q.x - p.x, q.y - p.y);
     return far(points[0]) < far(points[points.length - 1]) ? "from" : "to";
   };
-  /** What an end dropped here would be joined to. Not to its other end, nor to a group around that. */
-  const endUnder = (index: number, side: Side, p: Point): string | null => {
+  /** In the middle of something a connection finds its place by itself; near a dot it takes that one. */
+  const dropAt = (p: Point, allowed: (id: string) => boolean, intoGroups: boolean): Drop => {
+    const near = (id: string, reach: number): Anchor | null => {
+      let best: Anchor | null = null;
+      for (const q of anchorsOf(scene, id)) {
+        const far = Math.hypot(q.x - p.x, q.y - p.y);
+        if (far < reach) [best, reach] = [q.at, far];
+      }
+      return best;
+    };
+    const node = nodeUnder(p);
+    if (node) return allowed(node) ? { over: node, dot: near(node, 18) } : NOWHERE;
+    // Dots can also be reached from a little outside.
+    for (const { id } of [...scene.nodes, ...(grouped ? scene.groups : [])]) {
+      const dot = allowed(id) ? near(id, 14) : null;
+      if (dot) return { over: id, dot };
+    }
+    const group = intoGroups && grouped ? groupUnder(p) : null;
+    return group && allowed(group) ? { over: group, dot: near(group, 22) } : NOWHERE;
+  };
+  /** Not to its other end, nor to a group around that. */
+  const joins = (other: string) => (id: string) => !within(other, id) && !within(id, other);
+  const endUnder = (index: number, side: Side, p: Point): Drop => {
     const edge = target.edges[index];
-    if (!edge) return null;
+    if (!edge) return NOWHERE;
     const other = side === "from" ? edge.to : edge.from;
     // A participant of a sequence reaches all the way down.
-    if (kind === "sequence") return scene.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.width)?.id ?? null;
-    const over = nodeUnder(p) ?? (grouped ? groupUnder(p) : null);
-    return over && !within(other, over) && !within(over, other) ? over : null;
+    if (kind === "sequence") return { over: scene.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.width)?.id ?? null, dot: null };
+    return dropAt(p, joins(other), true);
   };
+  const wireUnder = (from: string, p: Point): Drop => (kind === "sequence" ? { over: nodeUnder(p), dot: null } : dropAt(p, joins(from), false));
   /** These and everything in them. */
   const withInner = (ids: string[]) => [...scene.nodes, ...scene.groups].filter((x) => ids.some((id) => within(x.id, id))).map((x) => x.id);
   /** Things are left where the pointer let them go, and glide from there. */
@@ -326,10 +357,17 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   const grip = readOnly || wire || loose || carry || asking || selection?.kind === "many" ? undefined : scene.nodes.find((n) => n.id === (hovered ?? (selection?.kind === "node" && !selection.quiet ? selection.id : null)));
   const gripAt = grip && (sideways ? { x: grip.x + grip.width + 18 / view.z, y: grip.y + grip.height / 2 } : { x: grip.x + grip.width / 2, y: grip.y + grip.height + 18 / view.z });
   const origin = wire && scene.nodes.find((n) => n.id === wire.from);
+  const wireFrom = wire && origin && ((wire.at && anchorAt(scene, wire.from, wire.at)) || { x: origin.x + origin.width / (sideways ? 1 : 2), y: origin.y + origin.height / (sideways ? 2 : 1) });
 
   // The handles at both ends of the chosen connection.
   const route = !readOnly && !loose && !wire && !carry && chosen && selection?.kind === "edge" ? scene.edges[selection.index]?.points : undefined;
   const ends = route && ([["from", route[0]], ["to", route[route.length - 1]]] as const).map(([side, p]) => ({ side, ...p }));
+  /** The dots a connection can be put on: of what is under the pointer, or of both things the chosen one joins. */
+  const dots: { id: string; side?: Side; now?: Anchor | null }[] = kind === "sequence" ? []
+    : wire || loose ? [wire, loose].flatMap((w) => (w?.over ? [{ id: w.over, now: w.dot }] : []))
+    : route && chosen ? [{ id: chosen.from, side: "from", now: chosen.fromAt }, { id: chosen.to, side: "to", now: chosen.toAt }] : [];
+  const landingAt = (w: Point & Drop): Point => (w.over && w.dot && anchorAt(scene, w.over, w.dot)) || w;
+  const labelOf = (id: string) => [...scene.nodes, ...scene.groups].find((n) => n.id === id)?.label ?? id;
   /** Where the end that stays is, while the other is being dragged. */
   const fixed = loose && scene.edges[loose.index]?.points.at(loose.side === "to" ? 0 : -1);
 
@@ -337,7 +375,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     if (!selection) return null;
     if (selection.kind === "edge") {
       const e = scene.edges[selection.index];
-      return chosen && e ? spot(middle(e.points)) : null;
+      if (!chosen || !e) return null;
+      if (kind === "sequence") return spot(middle(e.points));
+      // Clear of the line and of the dots on both things it joins.
+      const joined = scene.nodes.filter((n) => n.id === e.from || n.id === e.to);
+      return bounds([...joined, ...e.points.map(spot)]);
     }
     if (selection.kind === "many") {
       return bounds(scene.nodes.filter((n) => selection.ids.includes(n.id)));
@@ -390,6 +432,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             drag.current = { type: "carry", id, group: at?.kind === "group", many: selection?.kind === "many" && selection.ids.includes(id) ? selection.ids : undefined, x: e.clientX, y: e.clientY, moved: false };
             return;
           }
+          const dot = attr(e.target, "dot") as Anchor | null;
+          if (dot && at?.kind === "edge") {
+            drag.current = { type: "dot", index: at.index, side: attr(e.target, "of") as Side, at: dot, x: e.clientX, y: e.clientY, moved: false };
+            return;
+          }
           const end = attr(e.target, "end");
           // With a finger, dragging pans, unless the connection was selected first.
           if (at?.kind === "edge" && tool === "select" && !e.shiftKey && (end || e.pointerType === "mouse" || (selection?.kind === "edge" && selection.index === at.index))) {
@@ -397,7 +444,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             return;
           }
           drag.current = from
-            ? { type: "connect", from, x: e.clientX, y: e.clientY, moved: false }
+            ? { type: "connect", from, at: (attr(e.target, "side") as Anchor | null) ?? undefined, x: e.clientX, y: e.clientY, moved: false }
             : { type: "press", x: e.clientX, y: e.clientY, hit: hit(e.target), moved: false };
         }}
         onPointerMove={(e) => {
@@ -427,11 +474,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           if (d.type === "sweep") setSweep({ a: toScene({ clientX: d.x, clientY: d.y }), b: toScene(e) });
           if (d.type === "connect") {
             const p = toScene(e);
-            setWire({ from: d.from, ...p, over: nodeUnder(p) });
+            setWire({ from: d.from, at: d.at, ...p, ...wireUnder(d.from, p) });
           }
           if (d.type === "end") {
             const p = toScene(e);
-            setLoose({ index: d.index, side: d.side, ...p, over: endUnder(d.index, d.side, p) });
+            setLoose({ index: d.index, side: d.side, ...p, ...endUnder(d.index, d.side, p) });
           }
         }}
         onPointerUp={(e) => {
@@ -445,8 +492,13 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           if (!d) return;
           if (d.type === "end") {
             onSelect({ kind: "edge", index: d.index });
-            const over = d.moved ? endUnder(d.index, d.side, toScene(e)) : null;
-            if (over && over !== target.edges[d.index][d.side]) actions.edge(d.index, { [d.side]: over });
+            const { over, dot } = d.moved ? endUnder(d.index, d.side, toScene(e)) : NOWHERE;
+            const now = target.edges[d.index];
+            if (over && (over !== now[d.side] || dot !== (now[`${d.side}At`] ?? null))) actions.edge(d.index, { [d.side]: over, [`${d.side}At`]: dot });
+            return;
+          }
+          if (d.type === "dot") {
+            if (!d.moved) actions.edge(d.index, { [`${d.side}At`]: d.at });
             return;
           }
           if (d.type === "sweep" && tool === "boundary" && (!sweep || !d.moved)) {
@@ -503,9 +555,11 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
             return onSelect(d.hit);
           }
           onTool("select");
-          const over = d.moved ? nodeUnder(toScene(e)) : null;
-          if (over && (over !== d.from || kind === "sequence")) actions.connect(d.from, over);
-          else if (!over) {
+          const { over, dot } = d.moved ? wireUnder(d.from, toScene(e)) : NOWHERE;
+          if (over) actions.connect(d.from, over, { fromAt: d.at, toAt: dot ?? undefined });
+          // On something the chosen connection joins, a click puts that one on this side.
+          else if (!d.moved && d.at && selection?.kind === "edge" && chosen && (chosen.from === d.from || chosen.to === d.from)) actions.edge(selection.index, { [chosen.from === d.from ? "fromAt" : "toAt"]: d.at });
+          else if (!d.moved || nodeUnder(toScene(e)) !== d.from) {
             const p = toScene(e);
             const source = scene.nodes.find((n) => n.id === d.from);
             if (d.moved) ask(toScreen(spot(p)), { from: d.from, group: groupUnder(p) ?? undefined });
@@ -590,10 +644,10 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           {sweep && <rect pointerEvents="none" x={Math.min(sweep.a.x, sweep.b.x)} y={Math.min(sweep.a.y, sweep.b.y)} width={Math.abs(sweep.a.x - sweep.b.x)} height={Math.abs(sweep.a.y - sweep.b.y)} rx={4} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={1 / view.z} />}
           {wire && origin && (
             <g pointerEvents="none">
-              {scene.nodes.filter((n) => n.id === wire.over && n.id !== wire.from).map((n) => (
+              {[...scene.nodes, ...scene.groups].filter((n) => n.id === wire.over && n.id !== wire.from).map((n) => (
                 <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={10} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
               ))}
-              <path d={`M ${origin.x + origin.width / (sideways ? 1 : 2)} ${origin.y + origin.height / (sideways ? 2 : 1)} L ${wire.x} ${wire.y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
+              <path d={`M ${wireFrom!.x} ${wireFrom!.y} L ${landingAt(wire).x} ${landingAt(wire).y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
             </g>
           )}
           {loose && fixed && (
@@ -601,16 +655,9 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
               {[...scene.nodes, ...scene.groups].filter((n) => n.id === loose.over).map((n) => (
                 <rect key={n.id} x={n.x - 5} y={n.y - 5} width={n.width + 10} height={n.height + 10} rx={10} fill={palette.accent} fillOpacity={0.12} stroke={palette.accent} strokeWidth={2} />
               ))}
-              <path d={loose.side === "to" ? `M ${fixed.x} ${fixed.y} L ${loose.x} ${loose.y}` : `M ${loose.x} ${loose.y} L ${fixed.x} ${fixed.y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
+              <path d={loose.side === "to" ? `M ${fixed.x} ${fixed.y} L ${landingAt(loose).x} ${landingAt(loose).y}` : `M ${landingAt(loose).x} ${landingAt(loose).y} L ${fixed.x} ${fixed.y}`} stroke={palette.accent} strokeWidth={2} strokeDasharray="6 4" markerEnd="url(#arrow-accent)" />
             </g>
           )}
-          {ends?.map(({ side, x, y }) => (
-            <g key={side} data-edge={selection?.kind === "edge" ? selection.index : undefined} data-end={side} className="cursor-grab" transform={`translate(${x} ${y}) scale(${1 / view.z})`}>
-              <title>{side === "to" ? "Drag to where it should point" : "Drag to where it should start"}</title>
-              <circle r={14} fill="transparent" />
-              <circle r={6} fill={palette.background} stroke={palette.accent} strokeWidth={2.5} />
-            </g>
-          ))}
           {grip && gripAt && !naming && (
             <g data-grip={grip.id} role="button" aria-label={`Connect ${grip.label}`} className="cursor-crosshair">
               {/* Bridges the gap, so the plus stays while the pointer travels to it. */}
@@ -627,6 +674,37 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
               </g>
             </g>
           )}
+          {/* Easy to grab, but behind the dots beside it. */}
+          {ends?.map(({ side, x, y }) => (
+            <g key={`${side} area`} data-edge={selection?.kind === "edge" ? selection.index : undefined} data-end={side} className="cursor-grab" transform={`translate(${x} ${y}) scale(${1 / view.z})`}>
+              <circle r={14} fill="transparent" />
+            </g>
+          ))}
+          {dots.flatMap(({ id, side, now }) =>
+            anchorsOf(scene, id).map(({ at, x, y }) => (
+              <g key={`${side ?? "over"} ${at}`} data-edge={side && selection?.kind === "edge" ? selection.index : undefined} data-dot={at} data-of={side} pointerEvents={side ? undefined : "none"} className="group/dot cursor-pointer" transform={`translate(${x} ${y}) scale(${1 / view.z})`}>
+                {side && <title>{`${side === "from" ? "Leave" : "Reach"} ${labelOf(id)} at the ${at.replace("-", ", ")}`}</title>}
+                {side && <circle r={8} fill="transparent" />}
+                <circle r={at === now ? 6 : Math.max(2.5, Math.min(4, 4.5 * view.z))} fill={at === now ? palette.accent : palette.background} stroke={palette.accent} strokeWidth={1.5} className="group-hover/dot:[r:6px]" />
+              </g>
+            )),
+          )}
+          {grip && !naming && kind !== "sequence" && SIDE_NAMES.filter((at) => at !== (sideways ? "right" : "bottom")).map((at) => {
+            const p = anchorAt(scene, grip.id, at);
+            return p && (
+              <g key={at} data-grip={grip.id} data-side={at} className="group/dot cursor-crosshair" transform={`translate(${p.x} ${p.y}) scale(${1 / view.z})`}>
+                <title>{chosen && (chosen.from === grip.id || chosen.to === grip.id) ? "Click to put the chosen connection here, or drag to draw a new one" : "Drag onto something to connect it from here"}</title>
+                <circle r={dots.some((x) => x.id === grip.id) ? 6 : 12} fill="transparent" />
+                <circle r={5} fill={palette.accent} stroke={palette.background} strokeWidth={2} className="group-hover/dot:[r:7px]" />
+              </g>
+            );
+          })}
+          {ends?.map(({ side, x, y }) => (
+            <g key={side} data-edge={selection?.kind === "edge" ? selection.index : undefined} data-end={side} className="cursor-grab" transform={`translate(${x} ${y}) scale(${1 / view.z})`}>
+              <title>Drag to another dot, or to something else</title>
+              <circle r={6} fill={palette.background} stroke={palette.accent} strokeWidth={2.5} />
+            </g>
+          ))}
         </g>
       </svg>
       {children}
