@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonical, newBefore, newHead, parseBook, picturePaths, retitle, titleOf, withPictures, writeBook } from "@/domain/workspace/markdown";
+import { blocksIn, canonical, newBefore, newHead, parseBook, picturePaths, retitle, titleOf, withPictures, writeBook } from "@/domain/workspace/markdown";
 
 const FILE = `# Shop
 
@@ -73,5 +73,19 @@ describe("workspace files", () => {
     expect(writeBook(withPictures(parseBook(text), paths))).toBe(text);
     expect(writeBook(withPictures(parseBook(text), null))).toBe(FILE);
     expect(picturePaths("a.md", [{ name: "日本" }, { name: "X" }, { name: "x" }])).toEqual(["a.page-1.svg", "a.x.svg", "a.x-2.svg"]);
+  });
+});
+
+describe("blocksIn", () => {
+  it("knows where the text of each diagram begins", () => {
+    const lines = FILE.split("\n");
+    expect(blocksIn(FILE).map((b) => [b.name, lines[b.start]])).toEqual([["Overview", "a -> b"], ["Checkout", "diagram sequence"]]);
+    expect(blocksIn(FILE.replaceAll("\n", "\r\n")).map((b) => b.start)).toEqual(blocksIn(FILE).map((b) => b.start));
+  });
+  it("skips diagrams that are shown as an example", () => {
+    expect(blocksIn("````md\n```md2arch\na -> b\n```\n````\n")).toEqual([]);
+  });
+  it("reads an .arch file as one diagram", () => {
+    expect(blocksIn("a -> b\n", "docs/shop.arch")).toMatchObject([{ name: "shop", source: "a -> b\n", start: 0 }]);
   });
 });

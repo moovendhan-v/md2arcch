@@ -21,6 +21,12 @@ whose callback URL is `<app URL>/api/auth/github/callback`.
 | `npm run typecheck` / `lint` | TypeScript and ESLint |
 | `npm run build` | Production build |
 
+## VS Code
+
+[`vscode-extension`](vscode-extension/README.md) draws the diagrams beside the Markdown file, presents them, and shows them in the Markdown
+preview. It is built from the sources of the website. `npm run vscode:test` tries it in a real VS Code, and `npm run vscode:package` makes the
+`.vsix`. Pushing the tag `vscode-v<version>` publishes it.
+
 ## For AI tools
 
 `/llms.txt` says where everything is, `/llms-full.txt` is the language with examples, `/icons.txt` has every icon name, and `/utcp.json` is a

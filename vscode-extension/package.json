@@ -1,0 +1,73 @@
+{
+  "name": "md2arch",
+  "displayName": "md2arch: Architecture Diagrams",
+  "description": "Architecture diagrams as text in your Markdown files: drawn while you type, presented step by step, and shown with live traffic.",
+  "version": "0.1.0",
+  "publisher": "moovendhan-the-cybertechmind",
+  "homepage": "https://md2arch.cybertechmind.com",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/moovendhan-v/md2arcch.git",
+    "directory": "vscode-extension"
+  },
+  "bugs": "https://github.com/moovendhan-v/md2arcch/issues",
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Visualization", "Programming Languages", "Other"],
+  "keywords": ["markdown", "architecture", "diagram", "aws", "cloud", "kubernetes", "diagrams as code"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onLanguage:markdown"],
+  "contributes": {
+    "languages": [
+      { "id": "md2arch", "aliases": ["md2arch", "Architecture diagram"], "extensions": [".arch"], "configuration": "./language-configuration.json" }
+    ],
+    "grammars": [
+      { "language": "md2arch", "scopeName": "source.md2arch", "path": "./syntaxes/md2arch.tmLanguage.json" },
+      {
+        "scopeName": "markdown.md2arch.injection",
+        "path": "./syntaxes/markdown.tmLanguage.json",
+        "injectTo": ["text.html.markdown"],
+        "embeddedLanguages": { "meta.embedded.block.md2arch": "md2arch" }
+      }
+    ],
+    "snippets": [
+      { "language": "markdown", "path": "./snippets.json" }
+    ],
+    "markdown.previewScripts": ["./dist/preview.js"],
+    "commands": [
+      { "command": "md2arch.open", "title": "Open Diagram", "category": "md2arch", "icon": { "light": "media/diagram-light.svg", "dark": "media/diagram-dark.svg" } },
+      { "command": "md2arch.present", "title": "Present Diagram", "category": "md2arch", "icon": "$(play)" },
+      { "command": "md2arch.live", "title": "Show Live Traffic", "category": "md2arch", "icon": "$(pulse)" },
+      { "command": "md2arch.insert", "title": "Insert Diagram", "category": "md2arch" },
+      { "command": "md2arch.instructions", "title": "Add AI Instructions to This Repository", "category": "md2arch" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "md2arch.open", "when": "md2arch.hasDiagram && !isInDiffEditor && !notebookEditorFocused", "group": "navigation@1" }
+      ],
+      "editor/context": [
+        { "command": "md2arch.open", "when": "md2arch.hasDiagram", "group": "md2arch@1" },
+        { "command": "md2arch.insert", "when": "editorLangId == markdown && !editorReadonly", "group": "md2arch@2" }
+      ],
+      "explorer/context": [
+        { "command": "md2arch.open", "when": "resourceExtname == .arch", "group": "navigation@20" }
+      ],
+      "commandPalette": [
+        { "command": "md2arch.open", "when": "editorLangId == markdown || editorLangId == md2arch" },
+        { "command": "md2arch.present", "when": "md2arch.hasDiagram" },
+        { "command": "md2arch.live", "when": "md2arch.hasDiagram" },
+        { "command": "md2arch.insert", "when": "editorLangId == markdown && !editorReadonly" },
+        { "command": "md2arch.instructions", "when": "workspaceFolderCount > 0" }
+      ]
+    },
+    "keybindings": [
+      { "command": "md2arch.open", "key": "ctrl+k shift+a", "mac": "cmd+k shift+a", "when": "md2arch.hasDiagram && editorTextFocus" }
+    ],
+    "configuration": {
+      "title": "md2arch",
+      "properties": {
+        "md2arch.codeLens": { "type": "boolean", "default": true, "description": "Show Open, Present and Live traffic above every diagram." }
+      }
+    }
+  }
+}

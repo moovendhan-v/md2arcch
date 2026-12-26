@@ -23,7 +23,7 @@ export const FENCE = "md2arch";
 /** Shorter to type. md2slides has a language of its own under this name, which is left alone. */
 export const SHORT_FENCE = "arch";
 const FOREIGN = /=>|\]\s*\||^(?!\s*(?:group|entity)\s)[^"\n]*\{\s*$/m;
-const isDiagram = (language: string, source: string) => language === FENCE || (language === SHORT_FENCE && !FOREIGN.test(source));
+export const isDiagram = (language: string, source: string) => language === FENCE || (language === SHORT_FENCE && !FOREIGN.test(source));
 
 /** Where new workspaces go, and where the sidebar looks for them. */
 export const FOLDER = "docs/architecture/";
@@ -49,7 +49,8 @@ export function retitle(text: string, name: string, level = "##"): string {
 /** The name a file gives itself. */
 export const titleOf = (head: string) => (head.match(/[^\n]+/g) ?? []).map((l) => /^ {0,3}#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(l)?.[1]).find(Boolean);
 
-export function parseBook(text: string): Book {
+/** `found` hears of the line with the backticks of every diagram, counted from 0. */
+export function parseBook(text: string, found?: (line: number) => void): Book {
   const lines = text.replace(/\r\n/g, "\n").match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const book: Book = { head: "", pages: [] };
   /** Since the last diagram, and where the last heading in it is. */
@@ -78,6 +79,7 @@ export function parseBook(text: string): Book {
       i = end;
       continue;
     }
+    found?.(i);
     const at = heading < 0 ? chunk.length : heading;
     settle(at);
     const before = chunk.slice(at).join("");
@@ -88,6 +90,13 @@ export function parseBook(text: string): Book {
   }
   settle(chunk.length);
   return book;
+}
+
+/** The diagrams of a file with the line their text begins on, counted from 0. An .arch file is one diagram. */
+export function blocksIn(text: string, path = ""): (Page & { start: number })[] {
+  if (isLegacy(path)) return [{ name: baseName(path), source: text.replace(/\r\n/g, "\n"), before: "", after: "", start: 0 }];
+  const lines: number[] = [];
+  return parseBook(text, (line) => lines.push(line)).pages.map((p, i) => ({ ...p, start: lines[i] + 1 }));
 }
 
 const lineEnd = (s: string) => (!s || s.endsWith("\n") ? s : `${s}\n`);

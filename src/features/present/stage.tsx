@@ -17,7 +17,7 @@ import { useMedia } from "@/hooks/use-media";
 import { useUi } from "@/stores/ui";
 import { fullScreen, useDrag, ZoomBar } from "./canvas";
 import { Live, ModeSwitch } from "./live";
-import { canSpeak, isNatural, NATURAL_VOICES, useSpeech, type Voice } from "./use-speech";
+import { canSpeak, hasNatural, isNatural, NATURAL_VOICES, useSpeech, type Voice } from "./use-speech";
 
 interface Props {
   name: string;
@@ -30,6 +30,8 @@ interface Props {
   onPrevious?(): void;
   /** Begin with the live traffic. */
   startLive?: boolean;
+  /** Keep the direction in the text, also where there is little width. */
+  asWritten?: boolean;
 }
 
 const lengthOf = (points: Point[]) => points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - points[i].x, p.y - points[i].y), 0);
@@ -58,9 +60,9 @@ function stageStyle(scene: Scene, moments: Moment[], at: number, accent: string)
 }
 
 /** A diagram that stays where it is while its arrows draw themselves, one step after the other. */
-export function Stage({ name, source, notes, palette, onNext, onPrevious, startLive = false }: Props) {
+export function Stage({ name, source, notes, palette, onNext, onPrevious, startLive = false, asWritten }: Props) {
   const phone = useMedia("(max-width: 767px)");
-  const { scene, error, diagram } = useDiagram(source, phone ? "down" : undefined);
+  const { scene, error, diagram } = useDiagram(source, phone && !asWritten ? "down" : undefined);
   const plan = useMemo(() => planOf(diagram), [diagram]);
   const [live, setLive] = useState(startLive);
   const modes = hasTraffic(plan) && <ModeSwitch live={live} onChange={setLive} />;
@@ -208,9 +210,13 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
                   <DropdownMenuRadioGroup value={voice} onValueChange={(v) => choose(v as Voice)}>
                     <DropdownMenuRadioItem value="off">Muted</DropdownMenuRadioItem>
                     {canSpeak() && <DropdownMenuRadioItem value="device">Voice of this device</DropdownMenuRadioItem>}
-                    <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural voices, in English. The first time downloads about 90 MB. Your text stays in this browser.</DropdownMenuLabel>
-                    {NATURAL_VOICES.map(([id, name, from]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{from}</span></DropdownMenuRadioItem>)}
+                    {hasNatural() && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural voices, in English. The first time downloads about 90 MB. Your text stays in this browser.</DropdownMenuLabel>
+                        {NATURAL_VOICES.map(([id, name, from]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{from}</span></DropdownMenuRadioItem>)}
+                      </>
+                    )}
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
