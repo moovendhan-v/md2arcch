@@ -1,9 +1,6 @@
-import { useEffect, useEffectEvent, useState } from "react";
-import { bestVoice } from "@/domain/present/voice";
-
-/** What public/voice/worker.js takes and answers. */
-type ToWorker = { id: number; text: string; voice: string };
-type FromWorker = { progress: number } | { failed: string } | { id: number; audio: ArrayBuffer } | { id: number; error: string };
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { bestVoice, inOrder } from "@/domain/present/voice";
+import { natural } from "./natural";
 
 /** `off`, the voice of the device, or one of the natural voices. */
 export type Voice = "off" | "device" | NaturalVoice;
@@ -13,60 +10,6 @@ export const isNatural = (v: Voice): v is NaturalVoice => v !== "off" && v !== "
 /** They come with the website, so there are none in the VS Code extension. */
 export const hasNatural = () => location.protocol.startsWith("http");
 export const canSpeak = () => typeof speechSynthesis !== "undefined";
-
-/** Kokoro, an open voice model that runs in the browser: the text is not sent anywhere. */
-class Natural {
-  private worker?: Worker;
-  private asked = new Map<string, Promise<string>>();
-  private open = new Map<number, { done(url: string): void; fail(e: Error): void }>();
-  private last = 0;
-  progress = new Set<(percent: number) => void>();
-
-  private start() {
-    if (this.worker) return this.worker;
-    const worker = new Worker("/voice/worker.js", { type: "module" });
-    const failed = (why: string) => {
-      for (const { fail } of this.open.values()) fail(new Error(why));
-      this.open.clear();
-      worker.terminate();
-      if (this.worker === worker) this.worker = undefined;
-    };
-    worker.onerror = (e) => failed(e.message || "The voice could not start");
-    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
-      if ("progress" in data) return this.progress.forEach((tell) => tell(data.progress));
-      if ("failed" in data) return failed(data.failed);
-      const waiting = this.open.get(data.id);
-      this.open.delete(data.id);
-      if ("error" in data) waiting?.fail(new Error(data.error));
-      else waiting?.done(URL.createObjectURL(new Blob([data.audio], { type: "audio/wav" })));
-    };
-    return (this.worker = worker);
-  }
-
-  /** The address of the spoken text. The same text is only made once. */
-  make(text: string, voice: NaturalVoice): Promise<string> {
-    const key = `${voice} ${text}`;
-    const known = this.asked.get(key);
-    if (known) return known;
-    const made = new Promise<string>((done, fail) => {
-      const id = ++this.last;
-      const worker = this.start();
-      this.open.set(id, { done, fail });
-      worker.postMessage({ id, text, voice } satisfies ToWorker);
-    });
-    this.asked.set(key, made);
-    made.catch(() => this.asked.delete(key));
-    return made;
-  }
-
-  stop() {
-    this.worker?.terminate();
-    this.worker = undefined;
-    this.open.clear();
-    for (const made of this.asked.values()) void made.then(URL.revokeObjectURL, () => {});
-    this.asked.clear();
-  }
-}
 
 function sayWithDevice(text: string, done: () => void): () => void {
   if (!canSpeak()) return () => {};
@@ -82,13 +25,25 @@ function sayWithDevice(text: string, done: () => void): () => void {
   };
 }
 
-/** Says `text`, again whenever `at` changes, and gets `ahead` ready meanwhile. */
-export function useSpeech({ voice, at, text, ahead, onDone }: { voice: Voice; at: number; text: string; ahead?: string; onDone(at: number): void }) {
-  const [natural] = useState(() => new Natural());
+/** Rather a wait here and there than one longer than this before anything is said. */
+const PATIENCE = 30_000;
+
+interface Speech {
+  voice: Voice;
+  at: number;
+  /** What is said at each step. */
+  lines: string[];
+  /** It goes on by itself, so it begins once it can do so without waiting between the steps. */
+  playing: boolean;
+  onDone(at: number): void;
+}
+
+/** Says the line of this step, again whenever `at` changes, and gets all others ready meanwhile. */
+export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   /** How much of the voice is here, in percent; null when it is, or is not needed. */
   const [loading, setLoading] = useState<number | null>(null);
-  /** The sentence is being made, and that takes long enough to say so. */
-  const [preparing, setPreparing] = useState(false);
+  /** How many lines are made, while that takes long enough to say so. */
+  const [preparing, setPreparing] = useState<{ made: number; of: number } | null>(null);
   const [problem, setProblem] = useState(false);
   const done = useEffectEvent(onDone);
   // What cannot be loaded is not asked for again until the voice is chosen anew.
@@ -97,52 +52,64 @@ export function useSpeech({ voice, at, text, ahead, onDone }: { voice: Voice; at
     setTried(voice);
     setProblem(false);
   }
-
+  /** It plays and has begun to speak: from here on it only waits where it must. */
+  const begun = useRef(false);
   useEffect(() => {
-    const tell = (percent: number) => setLoading(percent < 100 ? percent : null);
-    natural.progress.add(tell);
-    return () => {
-      natural.progress.delete(tell);
-      natural.stop();
-    };
-  }, [natural]);
+    if (!playing) begun.current = false;
+  }, [playing]);
+  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !natural.canGoOn(lines.slice(at), voice));
+  const speaks = useEffectEvent(() => {
+    if (playing) begun.current = true;
+  });
+
+  useEffect(() => natural.use(), []);
+  useEffect(() => natural.again(), [voice]);
 
   useEffect(() => {
     if (voice === "off") return;
+    const text = lines[at];
     const finished = () => done(at);
     if (!isNatural(voice) || problem) return sayWithDevice(text, finished);
-    let stale = false;
     const audio = new Audio();
     audio.onended = finished;
-    const slow = setTimeout(() => setPreparing(true), 400);
-    const here = () => {
-      clearTimeout(slow);
-      setPreparing(false);
+    let since = Date.now();
+    let over = false;
+    const look = () => {
+      if (over) return;
+      setLoading(natural.loading);
+      // The download has its own message, and is no reason to be impatient with what comes after it.
+      if (natural.loading !== null) since = Date.now();
+      if (natural.broken || natural.isBad(text, voice)) {
+        leave();
+        return setProblem(true);
+      }
+      const url = natural.sound(text, voice);
+      if (!url || mustWait(since)) {
+        if (Date.now() - since > 400) setPreparing({ made: lines.filter((l) => natural.sound(l, voice)).length, of: lines.length });
+        return;
+      }
+      leave();
+      speaks();
+      audio.src = url;
+      // The browser may refuse sound before the first click on a page.
+      audio.play().catch(() => audio.onended && finished());
     };
-    natural.make(text, voice).then(
-      (url) => {
-        setLoading(null);
-        if (stale) return;
-        here();
-        audio.src = url;
-        // The browser may refuse sound before the first click on a page.
-        audio.play().catch(() => !stale && finished());
-        if (ahead) natural.make(ahead, voice).catch(() => {});
-      },
-      () => {
-        setLoading(null);
-        if (stale) return;
-        here();
-        setProblem(true);
-      },
-    );
+    const unwatch = natural.watch(look);
+    const again = setInterval(look, 500);
+    const leave = () => {
+      over = true;
+      unwatch();
+      clearInterval(again);
+      setLoading(null);
+      setPreparing(null);
+    };
+    void natural.want(inOrder(lines, at), voice);
     return () => {
-      stale = true;
-      here();
+      leave();
       audio.onended = null;
       audio.pause();
     };
-  }, [natural, voice, at, text, ahead, problem]);
+  }, [voice, at, lines, problem]);
 
   return { loading, preparing, problem };
 }

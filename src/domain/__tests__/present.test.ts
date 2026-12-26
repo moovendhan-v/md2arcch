@@ -1,4 +1,4 @@
-import { bestVoice } from "@/domain/present/voice";
+import { bestVoice, canGoOn, inOrder } from "@/domain/present/voice";
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "@/data/templates";
 import { parse } from "@/domain/dsl/parse";
@@ -61,4 +61,22 @@ describe("presenting", () => {
     }
   });
   it("has nothing to show without connections", () => expect(momentsOf("diagram architecture\na \"A\"")).toEqual([]));
+});
+
+describe("a voice that takes longer to make than to say", () => {
+  const line = (made: boolean) => ({ text: "x".repeat(60), made });
+  const lines = (made: number, of = 6) => Array.from({ length: of }, (_, i) => line(i < made));
+  it("begins when no step will have to wait", () => {
+    expect(canGoOn(lines(0), 10)).toBe(false);
+    expect(canGoOn(lines(1), null)).toBe(false);
+    expect(canGoOn(lines(6), null)).toBe(true);
+    // Faster than it is said: the first one is enough.
+    expect(canGoOn(lines(1), 60)).toBe(true);
+    // Three times slower than it is said.
+    expect([1, 2, 3, 4, 5].map((n) => canGoOn(lines(n), 200))).toEqual([false, false, false, false, true]);
+    expect([1, 2, 3, 4, 5].map((n) => canGoOn(lines(n), 200, 3))).toEqual([false, false, true, true, true]);
+  });
+  it("makes what is said next before what is over", () => {
+    expect(inOrder(["intro", "a", "b", "c"], 2)).toEqual(["b", "c", "a", "intro"]);
+  });
 });

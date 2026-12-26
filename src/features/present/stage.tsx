@@ -87,7 +87,9 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
   const say = moment?.say ?? intro.say;
-  const { loading, preparing, problem } = useSpeech({ voice, at, text: say, ahead: moments[at]?.say, onDone: setSpoken });
+  const lines = useMemo(() => [intro.say, ...moments.map((m) => m.say)], [intro, moments]);
+  const { loading, preparing, problem } = useSpeech({ voice, at, lines, playing, onDone: setSpoken });
+  const waiting = loading !== null || preparing !== null;
   /** Mute, and back to the voice from before. */
   const lastVoice = useRef<Voice>(aloud ? voice : "device");
   const choose = (v: Voice) => {
@@ -112,13 +114,13 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const onward = useEffectEvent(() => (at < last ? next() : setPlaying(false)));
   const drawn = moment ? drawing(scene, moment) : 0;
   useEffect(() => {
-    // While the voice is still on its way, the first step waits for it.
-    if (!playing || loading !== null) return;
+    // While the voice is still on its way, the step waits for it.
+    if (!playing || waiting) return;
     // A voice that never says it is done must not stop everything.
     const wait = aloud ? (heard ? 600 : drawn + (isNatural(voice) ? 30_000 : 4000) + say.length * 130) : drawn + reading(moment ? moment.text || say : intro.text || say);
     const timer = setTimeout(() => onward(), wait);
     return () => clearTimeout(timer);
-  }, [playing, at, aloud, heard, drawn, say, moment, intro, loading, voice]);
+  }, [playing, at, aloud, heard, drawn, say, moment, intro, waiting, voice]);
 
   const keys = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input, textarea, select, [role=tablist], [role=menu]")) return;
@@ -201,7 +203,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
-              {(loading !== null || preparing || problem) && <span role="status" className="text-xs text-muted-foreground">{problem ? "The natural voice did not load, so this is your device's." : loading !== null ? `Getting the voice, ${loading}%` : "Preparing the voice…"}</span>}
+              {(waiting || problem) && <span role="status" className="text-xs text-muted-foreground">{problem ? "The natural voice did not load, so this is your device's." : loading !== null ? `Getting the voice, ${loading}%` : `Preparing the voice, ${preparing?.made} of ${preparing?.of}`}</span>}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Read aloud" title={aloud ? "Voice (V to mute)" : "Read each step aloud (V)"} className={aloud ? "text-primary" : "text-muted-foreground"}>{aloud ? <Volume2 /> : <VolumeX />}</Button>
@@ -213,7 +215,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
                     {hasNatural() && (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural voices, in English. The first time downloads about 90 MB. Your text stays in this browser.</DropdownMenuLabel>
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural voices, in English. The first time downloads about 90 MB. Each step is made once and kept in this browser, and your text stays here.</DropdownMenuLabel>
                         {NATURAL_VOICES.map(([id, name, from]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{from}</span></DropdownMenuRadioItem>)}
                       </>
                     )}
