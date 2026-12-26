@@ -7,17 +7,18 @@ import { calm } from "@/components/diagram/use-tween";
 import { useView } from "@/components/diagram/use-view";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { introOf, linesOf, momentsOf, type Moment } from "@/domain/present/moments";
+import { introOf, linesOf, momentsOf, tourLinesOf, type Moment } from "@/domain/present/moments";
 import { hasTraffic, planOf, usualRate } from "@/domain/present/traffic";
 import type { Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
 import { useDiagram } from "@/hooks/use-diagram";
 import { useMedia } from "@/hooks/use-media";
+import { tell, useHost } from "@/features/embed/host";
 import { useUi } from "@/stores/ui";
 import { fullScreen, useDrag, ZoomBar } from "./canvas";
 import { Live, ModeSwitch } from "./live";
-import { canSpeak, hasNatural, isNatural, FULL_VOICES, QUICK_VOICES, useSpeech, type Voice } from "./use-speech";
+import { canSpeak, hasNatural, isNatural, DEFAULT_VOICE, FULL_VOICES, QUICK_VOICES, useSpeech, type Voice } from "./use-speech";
 
 interface Props {
   name: string;
@@ -65,7 +66,8 @@ export function Stage({ name, source, notes, palette, onNext, onPrevious, startL
   const { scene, error, diagram } = useDiagram(source, phone && !asWritten ? "down" : undefined);
   const plan = useMemo(() => planOf(diagram), [diagram]);
   const [live, setLive] = useState(startLive);
-  const modes = hasTraffic(plan) && <ModeSwitch live={live} onChange={setLive} />;
+  const tour = useHost((s) => s.play !== undefined);
+  const modes = hasTraffic(plan) && !tour && <ModeSwitch live={live} onChange={setLive} />;
   if (scene && live && modes) return <Live key={source} {...{ name, palette, scene, plan, modes }} usual={usualRate(diagram)} />;
   if (scene) return <Steps key={source} {...{ name, source, notes, palette, onNext, onPrevious, scene, modes }} />;
   return <div role="status" className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">{error ? `This diagram cannot be drawn: ${error}` : "Drawing…"}</div>;
@@ -75,10 +77,15 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const moments = useMemo(() => momentsOf(source, notes), [source, notes]);
   /** 0 is the whole diagram, before the first step. */
   const [at, setAt] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(() => !!useHost.getState().play);
   const last = moments.length;
   const moment = moments[at - 1] as Moment | undefined;
-  const { speaker: voice, set } = useUi();
+  const { speaker, set } = useUi();
+  const host = useHost();
+  /** Md2Magic shows it on the way through a file, and has the buttons. */
+  const tour = host.play !== undefined;
+  const lines = useMemo(() => (tour ? tourLinesOf(name, source, notes, host.brief) : linesOf(name, source, notes)), [name, source, notes, tour, host.brief]);
+  const voice = tour ? (host.play && lines[at] ? (host.voice as Voice) : "off") : speaker;
   const aloud = voice !== "off";
   /** The step that was read to its end. */
   const [spoken, setSpoken] = useState(-1);
@@ -86,11 +93,10 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const drag = useDrag(pan);
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
-  const say = moment?.say ?? intro.say;
-  const lines = useMemo(() => linesOf(name, source, notes), [name, source, notes]);
+  const say = lines[at] || (moment ?? intro).say;
   const { loading, waiting, progress, problem } = useSpeech({ voice, at, lines, playing, onDone: setSpoken });
   /** Mute, and back to the voice from before. */
-  const lastVoice = useRef<Voice>(aloud ? voice : "device");
+  const lastVoice = useRef<Voice>(speaker !== "off" ? speaker : hasNatural() ? DEFAULT_VOICE : "device");
   const choose = (v: Voice) => {
     if (v !== "off") lastVoice.current = v;
     set({ speaker: v });
@@ -110,16 +116,28 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   };
 
   const heard = spoken === at;
-  const onward = useEffectEvent(() => (at < last ? next() : setPlaying(false)));
+  const onward = useEffectEvent(() => {
+    if (at < last) return next();
+    setPlaying(false);
+    if (tour) tell("played");
+  });
+  const [told, setTold] = useState(host.play);
+  if (told !== host.play) {
+    setTold(host.play);
+    setPlaying(!!host.play);
+  }
+  useEffect(() => {
+    if (tour) tell("saying", { text: say });
+  }, [tour, say]);
   const drawn = moment ? drawing(scene, moment) : 0;
   useEffect(() => {
     // While the voice is still on its way, the step waits for it.
     if (!playing || waiting) return;
     // A voice that never says it is done must not stop everything.
-    const wait = aloud ? (heard ? 600 : drawn + (isNatural(voice) ? 30_000 : 4000) + say.length * 130) : drawn + reading(moment ? moment.text || say : intro.text || say);
+    const wait = aloud ? (heard ? 600 : drawn + (isNatural(voice) ? 30_000 : 4000) + say.length * 130) : tour && host.brief ? drawn + 900 : drawn + reading(moment ? moment.text || say : intro.text || say);
     const timer = setTimeout(() => onward(), wait);
     return () => clearTimeout(timer);
-  }, [playing, at, aloud, heard, drawn, say, moment, intro, waiting, voice]);
+  }, [playing, at, aloud, heard, drawn, say, moment, intro, waiting, voice, tour, host.brief]);
 
   const keys = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input, textarea, select, [role=tablist], [role=menu]")) return;
@@ -182,7 +200,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
           </g>
         </svg>
         {modes}
-        <VoiceStatus {...{ loading, waiting, progress, problem }} />
+        <VoiceStatus {...{ loading, waiting, problem }} progress={tour && !waiting ? null : progress} />
         <ZoomBar z={view.z} zoom={zoom} fit={fit} />
       </div>
       {last > 0 && (
@@ -202,7 +220,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
                 <p className={(moment ?? intro).text ? "text-base leading-snug font-medium text-balance" : "text-sm text-muted-foreground"}>{moment ? moment.text : intro.text || `${last} ${last === 1 ? "step" : "steps"}. Press Play, or go through them with the arrow keys.`}</p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
+            {!tour && <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Read aloud" title={aloud ? "Voice (V to mute)" : "Read each step aloud (V)"} className={aloud ? "text-primary" : "text-muted-foreground"}>{aloud ? <Volume2 /> : <VolumeX />}</Button>
@@ -230,7 +248,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
               <Button className="w-24" title="Play or pause (P)" onClick={toggle}>{playing ? <><Pause /> Pause</> : at === last ? <><RotateCcw /> Again</> : <><Play /> Play</>}</Button>
               <Button variant="outline" size="icon" aria-label={at === last && onNext ? "Next page" : "Next step"} title={at === last && onNext ? "Next page (→)" : "Next (→)"} disabled={at === last && !onNext} onClick={() => { setPlaying(false); next(); }}><ChevronRight /></Button>
               <Button variant="ghost" size="icon" aria-label="Full screen" title="Full screen (F)" className="text-muted-foreground max-sm:hidden" onClick={fullScreen}><Maximize /></Button>
-            </div>
+            </div>}
           </div>
         </div>
       )}

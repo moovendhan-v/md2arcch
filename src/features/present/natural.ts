@@ -1,4 +1,5 @@
 import { canGoOn } from "@/domain/present/voice";
+import { HostHand, useHost } from "@/features/embed/host";
 
 /** What public/voice/worker.js takes and answers. */
 type ToWorker = { id: number; text: string; voice: string };
@@ -10,7 +11,7 @@ interface Line {
   voice: string;
 }
 interface Hand {
-  worker: Worker;
+  worker: Worker | HostHand;
   line: Line | null;
   since: number;
   /** It has the model, so that is in this browser and the next hand does not download it again. */
@@ -18,7 +19,7 @@ interface Hand {
 }
 
 const STORE = "md2arch-voice-1";
-const KEPT = 200;
+const KEPT = 400;
 const IDLE = 120_000;
 /** Whoever holds it may use the computer for voices: one page of all that are open, and a presentation before the others. */
 const LOCK = "md2arch-voice";
@@ -167,7 +168,7 @@ class Natural {
   }
 
   private hire(): Hand {
-    const hand: Hand = { worker: new Worker(this.script, { type: "module" }), line: null, since: 0, ready: false };
+    const hand: Hand = { worker: useHost.getState().on ? new HostHand() : new Worker(this.script, { type: "module" }), line: null, since: 0, ready: false };
     const first = !this.hands.length;
     const gone = () => {
       hand.worker.terminate();
@@ -256,36 +257,47 @@ class Natural {
 }
 
 const QUICK = "/voice/quick.js";
-/** Where quick.js keeps the model. */
-const MODEL = "md2arch-voice-model-1";
-let fetching: Worker | undefined;
+const FULL = "/voice/worker.js";
+/** Where quick.js and worker.js keep their models. */
+const QUICK_MODEL = "md2arch-voice-model-1";
+const FULL_MODEL = "transformers-cache";
+/** The voices of Kokoro have an underscore in their name. */
+const isFull = (voice: string) => voice.includes("_");
+const fetching = new Map<string, Worker>();
 
-export const hasQuick = async () => (await (await caches.open(MODEL)).keys()).length >= 3;
+export async function hasVoice(voice: string) {
+  const kept = await (await caches.open(isFull(voice) ? FULL_MODEL : QUICK_MODEL)).keys();
+  return isFull(voice) ? kept.some(({ url }) => url.includes("Kokoro") && url.endsWith(".onnx")) : kept.length >= 3;
+}
 
-/** Downloads the quick voice for later, without starting it. */
-export function fetchQuick() {
-  if (fetching) return;
-  const worker = (fetching = new Worker(QUICK, { type: "module" }));
+/** Downloads the model of a voice for later. */
+export function fetchVoice(voice: string) {
+  const script = isFull(voice) ? FULL : QUICK;
+  if (fetching.has(script)) return;
+  const worker = new Worker(script, { type: "module" });
+  fetching.set(script, worker);
   const over = () => {
     worker.terminate();
-    fetching = undefined;
+    fetching.delete(script);
   };
   // Without it, it is downloaded when someone asks for the voice.
-  worker.onmessage = worker.onerror = over;
+  worker.onerror = over;
+  worker.onmessage = ({ data }) => !("progress" in data) && over();
   worker.postMessage({ only: "load" });
 }
 
 /** One of each for the whole page, so that the next diagram does not start the model again. */
-const kokoro = new Natural("/voice/worker.js", handsHere);
+const kokoro = new Natural(FULL, handsHere);
 /** Kitten TTS 2 Pico is made several times faster than it is said, so one is enough. */
 const kitten = new Natural(QUICK, () => 1);
-/** The voices of Kokoro have an underscore in their name. */
-export const naturalOf = (voice: string) => (voice.includes("_") ? kokoro : kitten);
+export const naturalOf = (voice: string) => (isFull(voice) ? kokoro : kitten);
 const naturals = [kitten, kokoro];
 
 /** Someone presents here, so other pages make no voices meanwhile. */
 export function presenting() {
   const leave = naturals.map((n) => n.use());
+  // The page around this one makes them, and has its own turn.
+  if (useHost.getState().on) return () => leave.forEach((go) => go());
   let done = () => {};
   const over = new Promise<void>((go) => (done = go));
   navigator.locks?.request(LOCK, { steal: true }, () => over).catch(() => {});
