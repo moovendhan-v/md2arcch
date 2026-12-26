@@ -8,8 +8,9 @@ import { useView } from "@/components/diagram/use-view";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { introOf, linesOf, momentsOf, tourLinesOf, type Moment } from "@/domain/present/moments";
+import { StepList, StepsMenu } from "./step-list";
 import { hasTraffic, planOf, usualRate } from "@/domain/present/traffic";
-import type { Point, Scene } from "@/domain/layout/types";
+import type { Box, Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
 import { roundedPath } from "@/domain/render/path";
 import { useDiagram } from "@/hooks/use-diagram";
@@ -39,6 +40,20 @@ const lengthOf = (points: Point[]) => points.slice(1).reduce((sum, p, i) => sum 
 /** How long an arrow takes to draw itself, in milliseconds. */
 const drawing = (scene: Scene, m: Moment) => Math.max(0, ...m.edges.map((i) => Math.min(1300, Math.max(450, lengthOf(scene.edges[i]?.points ?? []) * 2))));
 const reading = (text: string) => 1500 + text.split(/\s+/).length * 300;
+
+/** What a step is about: its services, its arrows and their labels, with a little around it. */
+function placeOf(scene: Scene, m: Moment): Box | null {
+  const edges = m.edges.flatMap((i) => scene.edges[i] ?? []);
+  if (!edges.length) return null;
+  const ends = new Set(edges.flatMap((e) => [e.from, e.to]));
+  const boxes: Box[] = [
+    ...[...scene.nodes, ...scene.groups].filter((n) => ends.has(n.id)),
+    ...edges.flatMap((e) => [...e.points, ...(e.labelAt ? [e.labelAt] : [])].map((p) => ({ ...p, width: 0, height: 0 }))),
+  ];
+  const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))];
+  const around = 56;
+  return { x: x - around, y: y - around, width: Math.max(...boxes.map((b) => b.x + b.width)) - x + around * 2, height: Math.max(...boxes.map((b) => b.y + b.height)) - y + around * 2 };
+}
 
 /** What has happened stays, what happens now stands out, and the rest waits in the background. */
 function stageStyle(scene: Scene, moments: Moment[], at: number, accent: string): string {
@@ -80,21 +95,32 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const [playing, setPlaying] = useState(() => !!useHost.getState().play);
   const last = moments.length;
   const moment = moments[at - 1] as Moment | undefined;
-  const { speaker, set } = useUi();
+  const { speaker, follow, steps, set } = useUi();
+  const wide = useMedia("(min-width: 1024px)");
+  /** Beside the diagram there is no room on a small screen. */
+  const listed = steps === null ? (wide ? "right" : "off") : steps === "right" && !wide ? "bottom" : steps;
+  /** Counts how often a step was asked for, to show the same one again. */
+  const [turn, setTurn] = useState(0);
   const host = useHost();
   /** Md2Magic shows it on the way through a file, and has the buttons. */
   const tour = host.play !== undefined;
-  const lines = useMemo(() => (tour ? tourLinesOf(name, source, notes, host.brief) : linesOf(name, source, notes)), [name, source, notes, tour, host.brief]);
-  const voice = tour ? (host.play && lines[at] ? (host.voice as Voice) : "off") : speaker;
+  /** The step that was clicked. It is said even where a tour is paused, or would only show it. */
+  const [asked, setAsked] = useState(-1);
+  const lines = useMemo(() => {
+    if (!tour) return linesOf(name, source, notes);
+    const all = tourLinesOf(name, source, notes, false);
+    return tourLinesOf(name, source, notes, host.brief).map((line, i) => (i === asked ? all[i] : line));
+  }, [name, source, notes, tour, host.brief, asked]);
+  const voice = tour ? ((host.play || asked === at) && lines[at] ? (host.voice as Voice) : "off") : speaker;
   const aloud = voice !== "off";
   /** The step that was read to its end. */
   const [spoken, setSpoken] = useState(-1);
-  const { svg, view, fit, pan, zoom } = useView(scene, 28);
+  const { svg, view, fit, look, pan, zoom } = useView(scene, 28);
   const drag = useDrag(pan);
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
   const say = lines[at] || (moment ?? intro).say;
-  const { loading, waiting, progress, problem } = useSpeech({ voice, at, lines, playing, onDone: setSpoken });
+  const { loading, waiting, progress, problem } = useSpeech({ voice, at, lines, playing, turn, onDone: setSpoken });
   /** Mute, and back to the voice from before. */
   const lastVoice = useRef<Voice>(speaker !== "off" ? speaker : hasNatural() ? DEFAULT_VOICE : "device");
   const choose = (v: Voice) => {
@@ -105,6 +131,11 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const go = (to: number) => {
     setSpoken(-1);
     setAt(Math.max(0, Math.min(last, to)));
+    setTurn((n) => n + 1);
+  };
+  const pick = (to: number) => {
+    setAsked(to);
+    go(to);
   };
   const next = () => (at < last ? go(at + 1) : onNext?.());
   const previous = () => (at > 0 ? go(at - 1) : onPrevious?.());
@@ -115,15 +146,23 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
     setPlaying(true);
   };
 
+  const place = useMemo(() => (moment ? placeOf(scene, moment) : null), [scene, moment]);
+  // The first look is at all of it, which is where it is anyway.
+  useEffect(() => {
+    if (turn) look(follow ? place : null);
+  }, [look, follow, place, turn]);
+
   const heard = spoken === at;
   const onward = useEffectEvent(() => {
     if (at < last) return next();
     setPlaying(false);
+    look(null);
     if (tour) tell("played");
   });
   const [told, setTold] = useState(host.play);
   if (told !== host.play) {
     setTold(host.play);
+    setAsked(-1);
     setPlaying(!!host.play);
   }
   useEffect(() => {
@@ -137,7 +176,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
     const wait = aloud ? (heard ? 600 : drawn + (isNatural(voice) ? 30_000 : 4000) + say.length * 130) : tour && host.brief ? drawn + 900 : drawn + reading(moment ? moment.text || say : intro.text || say);
     const timer = setTimeout(() => onward(), wait);
     return () => clearTimeout(timer);
-  }, [playing, at, aloud, heard, drawn, say, moment, intro, waiting, voice, tour, host.brief]);
+  }, [playing, at, aloud, heard, drawn, say, moment, intro, waiting, voice, tour, host.brief, turn]);
 
   const keys = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.("input, textarea, select, [role=tablist], [role=menu]")) return;
@@ -149,6 +188,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
     else if (e.key === "End") go(last);
     else if (key === "p") toggle();
     else if (key === "v") choose(aloud ? "off" : lastVoice.current);
+    else if (key === "z") set({ follow: !follow });
     else if (key === "f") fullScreen();
     else return;
     e.preventDefault();
@@ -159,10 +199,13 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
     return () => window.removeEventListener("keydown", listen);
   }, []);
 
+  /** While it is read aloud, the words that are said. */
+  const words = moment ? (aloud && moment.told ? moment.say : moment.text) : intro.text;
   const still = calm();
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
-      <div className="relative min-h-0 flex-1" data-stage="">
+      <div className="flex min-h-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1" data-stage="">
         <svg
           ref={svg}
           role="img"
@@ -182,7 +225,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
               const e = scene.edges[i];
               if (!e) return null;
               const d = roundedPath(e.points, 8);
-              const id = `stage-${at}-${i}`;
+              const id = `stage-${at}-${i}-${turn}`;
               return (
                 <g key={id} pointerEvents="none" fill="none" stroke={palette.accent}>
                   <mask id={id} maskUnits="userSpaceOnUse" x={scene.x - 100} y={scene.y - 100} width={scene.width + 200} height={scene.height + 200}>
@@ -201,13 +244,16 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
         </svg>
         {modes}
         <VoiceStatus {...{ loading, waiting, problem }} progress={tour && !waiting ? null : progress} />
-        <ZoomBar z={view.z} zoom={zoom} fit={fit} />
+        <ZoomBar z={view.z} zoom={zoom} fit={fit} follow={follow} onFollow={last > 0 ? (on) => set({ follow: on }) : undefined} />
       </div>
+      {listed === "right" && last > 0 && <StepList side="right" {...{ moments, intro, name, at, aloud }} onPick={pick} onSide={(side) => set({ steps: side })} />}
+      </div>
+      {listed === "bottom" && last > 0 && <StepList side="bottom" {...{ moments, intro, name, at, aloud }} onPick={pick} onSide={(side) => set({ steps: side })} canRight={wide} />}
       {last > 0 && (
         <div className="shrink-0 border-t bg-card px-3 pt-2.5 pb-3 sm:px-5">
           <div role="group" aria-label="Steps" className="flex h-4 items-center gap-1">
             {moments.map((m, i) => (
-              <button key={i} type="button" aria-label={`Step ${i + 1}: ${m.title}`} aria-current={at === i + 1 ? "step" : undefined} title={`${i + 1}. ${m.title}`} onClick={() => { setPlaying(false); go(i + 1); }} className="group h-4 min-w-0 flex-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button key={i} type="button" aria-label={`Step ${i + 1}: ${m.title}`} aria-current={at === i + 1 ? "step" : undefined} title={`${i + 1}. ${m.title}`} onClick={() => pick(i + 1)} className="group h-4 min-w-0 flex-1 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span className={`block h-1 rounded-full transition-colors group-hover:h-1.5 ${i < at ? "bg-primary" : "bg-muted-foreground/25"}`} />
               </button>
             ))}
@@ -216,11 +262,13 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
             <div aria-live={aloud ? "off" : "polite"} className="flex h-14 min-w-0 flex-1 items-center gap-3">
               {moment ? <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground tabular-nums">{at}</span> : null}
               <div className="max-h-14 min-w-0 overflow-y-auto">
-                <p className={(moment ?? intro).text ? "text-sm text-muted-foreground" : "text-base font-semibold"}>{moment?.title ?? name}</p>
-                <p className={(moment ?? intro).text ? "text-base leading-snug font-medium text-balance" : "text-sm text-muted-foreground"}>{moment ? moment.text : intro.text || `${last} ${last === 1 ? "step" : "steps"}. Press Play, or go through them with the arrow keys.`}</p>
+                <p className={words ? "text-sm text-muted-foreground" : "text-base font-semibold"}>{moment?.title ?? name}</p>
+                <p className={words ? "text-base leading-snug font-medium text-balance" : "text-sm text-muted-foreground"}>{moment ? words : words || `${last} ${last === 1 ? "step" : "steps"}. Press Play, or go through them with the arrow keys.`}</p>
               </div>
             </div>
+            {tour && listed === "off" && <StepsMenu listed={listed} canRight={wide} onSide={(side) => set({ steps: side })} />}
             {!tour && <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
+              <StepsMenu listed={listed} canRight={wide} onSide={(side) => set({ steps: side })} />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Read aloud" title={aloud ? "Voice (V to mute)" : "Read each step aloud (V)"} className={aloud ? "text-primary" : "text-muted-foreground"}>{aloud ? <Volume2 /> : <VolumeX />}</Button>
