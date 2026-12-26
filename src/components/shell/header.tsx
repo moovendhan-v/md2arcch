@@ -1,13 +1,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleHelp, Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plug, Plus, Search, Sparkles, Sun } from "lucide-react";
+import { CircleHelp, Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Play, Plug, Plus, Search, Share2, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api } from "@/services/api";
 import { AppItems, AppSwitcher } from "./app-switcher";
 import { Breadcrumb } from "./breadcrumb";
+import { Logo } from "./logo";
 import { ViewSwitch } from "./view-switch";
 
 interface Props {
@@ -24,6 +25,8 @@ interface Props {
   onTheme(): void;
   onHelp(): void;
   onExport(format: ExportFormat): void;
+  onPresent(): void;
+  onShare(): void;
 }
 
 export type ExportFormat = "png" | "svg" | "copy" | "source";
@@ -35,7 +38,7 @@ export const EXPORTS: [ExportFormat, string][] = [
   ["source", "Download workspace (.md)"],
 ];
 
-export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onHelp, onExport }: Props) {
+export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onHelp, onExport, onPresent, onShare }: Props) {
   const { resolvedTheme } = useTheme();
   const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -47,11 +50,7 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
       <AppSwitcher />
       <strong className="flex items-center gap-2 pr-1 text-base max-sm:hidden">
-        <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
-          <rect width="24" height="24" rx="7" className="fill-primary" />
-          <path d="M8 8 L16 8 L16 16" fill="none" stroke="#fff" strokeWidth="1.6" />
-          <g fill="#fff"><circle cx="8" cy="8" r="2.4" /><circle cx="16" cy="8" r="2.4" /><circle cx="16" cy="16" r="2.4" /></g>
-        </svg>
+        <Logo />
         <span className="max-lg:hidden">md2arch</span>
       </strong>
       <span aria-hidden className="h-5 w-px bg-border max-sm:hidden" />
@@ -67,9 +66,11 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
           {waiting === 0 && <span aria-label="on" className="size-1.5 rounded-full bg-emerald-500" />}
           {!!waiting && <span aria-label={`${waiting} waiting`} className="min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground">{waiting}</span>}
         </Button>
+        <Button variant="outline" size="sm" aria-label="Present" title="Present: the arrows draw themselves, step by step" onClick={onPresent}><Play /> <span className="max-lg:hidden">Present</span></Button>
+        <Button variant="outline" size="sm" aria-label="Share" title="Share a link" className="max-sm:hidden" onClick={onShare}><Share2 /> <span className="max-xl:hidden">Share</span></Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" aria-label="Export" className="max-sm:hidden"><Download /> <span className="max-xl:hidden">Export</span></Button>
+            <Button variant="outline" size="icon-sm" aria-label="Export" title="Export" className="max-sm:hidden"><Download /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {EXPORTS.map(([format, name]) => (
@@ -89,6 +90,7 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
             <DropdownMenuItem onSelect={onAnalyze}><Sparkles /> From repository</DropdownMenuItem>
             {user && <DropdownMenuItem onSelect={onOpen}><FolderGit2 /> Open from GitHub</DropdownMenuItem>}
             <DropdownMenuSeparator className="sm:hidden" />
+            <DropdownMenuItem className="sm:hidden" onSelect={onShare}><Share2 /> Share a link</DropdownMenuItem>
             {EXPORTS.map(([format, name]) => (
               <DropdownMenuItem key={format} className="sm:hidden" onSelect={() => onExport(format)}><Download /> {name}</DropdownMenuItem>
             ))}

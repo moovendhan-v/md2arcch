@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, CircleHelp, Code2, LayoutList, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, ListOrdered, Network, Plug, Plus, Sparkles, SunMoon, X } from "lucide-react";
+import { BookOpen, CircleHelp, Code2, LayoutList, Columns2, Copy, Download, FileText, FolderGit2, GitCommitHorizontal, ListOrdered, Network, Play, Plug, Plus, Share2, Sparkles, SunMoon, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -43,6 +43,8 @@ import { readNewLink, withoutFileLink } from "@/features/github/file-link";
 import { useFileLink } from "@/features/github/use-file-link";
 import { useRepoIcons } from "@/features/github/use-repo-icons";
 import { useSync } from "@/features/github/use-sync";
+import { Present } from "@/features/present/present";
+import { ShareDialog } from "@/features/share/share-dialog";
 import { HelpDialog } from "@/features/help/help-dialog";
 import { NewDialog, type Target } from "@/features/start/new-dialog";
 import { useDiagram } from "@/hooks/use-diagram";
@@ -83,7 +85,7 @@ function Skeleton() {
   );
 }
 
-type DialogName = "new" | "analyze" | "open" | "commit" | "command" | "help";
+type DialogName = "present" | "share" | "new" | "analyze" | "open" | "commit" | "command" | "help";
 
 function Studio() {
   const doc = useDocuments(selectActive);
@@ -345,6 +347,8 @@ function Studio() {
           { id: "new", group: "Actions", name: "New workspace", icon: <Plus />, run: () => create() },
           { id: "page", group: "Actions", name: "New page in this workspace", icon: <Plus />, run: () => create({ page: true }) },
           ...(diagram.kind !== "erd" && diagram.edges.length ? [{ id: "steps", group: "Actions", name: "Number the steps (1, 2, 3a, 3b)", icon: <ListOrdered />, run: () => actions.number() }] : []),
+          { id: "present", group: "Actions", name: "Present, step by step", icon: <Play />, run: () => setDialog("present") },
+          { id: "share", group: "Actions", name: "Share a link", icon: <Share2 />, run: () => setDialog("share") },
           { id: "agents", group: "Actions", name: "Agents (MCP and UTCP)", icon: <Plug />, run: () => setPanel(true) },
           { id: "repo", group: "Actions", name: "Diagram from a repository", icon: <Sparkles />, run: () => setDialog("analyze") },
           ...(signedIn
@@ -388,6 +392,8 @@ function Studio() {
         onTheme={onTheme}
         onHelp={() => setDialog("help")}
         onExport={(f) => void onExport(f)}
+        onPresent={() => setDialog("present")}
+        onShare={() => setDialog("share")}
       />
       {signedIn && space.link && <SyncBar key={space.id} space={space} text={text} state={sync.state} pull={sync.pull} onRefresh={sync.refresh} />}
       <div className="relative flex min-h-0 flex-1">
@@ -451,6 +457,7 @@ function Studio() {
                 tool={tool}
                 onTool={setTool}
                 adder={adder}
+                onPresent={() => setDialog("present")}
                 onTidy={!looking && isMoved(diagram) ? () => change(tidy(doc.source)) : undefined}
                 marks={looking && !before ? shown.marks : undefined}
                 onDirection={looking || diagram.kind === "sequence" ? undefined : phone ? setPhoneDirection : (d) => change(setDirection(doc.source, d))}
@@ -527,6 +534,8 @@ function Studio() {
       </div>
       <NewDialog welcome={welcome} open={dialog === "new"} onOpenChange={toggle("new")} onFromRepo={() => setDialog("analyze")} target={target} onTarget={setTarget} />
       <AnalyzeDialog open={dialog === "analyze"} onOpenChange={toggle("analyze")} target={target} onTarget={setTarget} />
+      {dialog === "present" && <Present name={space.name} pages={pagesIn(docs, space)} start={doc.id} palette={palette} onClose={(page) => { setDialog(null); select(page.id); }} />}
+      {dialog === "share" && <ShareDialog space={space} pages={pagesIn(docs, space)} active={doc} document={view === "document"} onClose={() => setDialog(null)} />}
       {dialog === "open" && <OpenDialog open onOpenChange={toggle("open")} />}
       {dialog === "commit" && <CommitDialog space={space} pull={sync.pull} suggested={message} onClose={() => { setDialog(null); setMessage(undefined); }} />}
       <CommandMenu open={dialog === "command"} onOpenChange={toggle("command")} commands={commands} />

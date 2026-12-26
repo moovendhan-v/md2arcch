@@ -10,8 +10,8 @@ export interface View {
 
 const clamp = (z: number) => Math.min(3, Math.max(0.1, z));
 
-/** Pan and zoom. The drawing stays fitted to the canvas until the user moves it. */
-export function useView(scene: Scene) {
+/** Pan and zoom, with this much `room` above and below. The drawing stays fitted to the canvas until the user moves it. */
+export function useView(scene: Scene, room = 60) {
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<View>({ x: 0, y: 0, z: 1 });
   const current = useRef(view);
@@ -49,26 +49,13 @@ export function useView(scene: Scene) {
       if (!el?.clientWidth || !width) return;
       moved.current = false;
       // Room above for the Add button and proposals, and below for the toolbar.
-      const top = 60;
+      const top = room;
       const w = el.clientWidth;
-      const h = el.clientHeight - 60 - top;
+      const h = el.clientHeight - room - top;
       const z = clamp(Math.min(1.25, (w - 16) / width, h / height));
       glide({ z, x: (w - width * z) / 2 - x * z, y: top + (h - height * z) / 2 - y * z }, animate);
     },
-    [glide],
-  );
-
-  /** Bring this part close, with some of what is around it. */
-  const focus = useCallback(
-    (b: Box) => {
-      const el = svg.current;
-      if (!el?.clientWidth) return;
-      moved.current = true;
-      const [w, h] = [el.clientWidth, el.clientHeight - 140];
-      const z = clamp(Math.min(1.1, (w - 96) / b.width, (h - 32) / b.height));
-      glide({ z, x: w / 2 - (b.x + b.width / 2) * z, y: 72 + h / 2 - (b.y + b.height / 2) * z }, true);
-    },
-    [glide],
+    [glide, room],
   );
 
   const pan = useCallback(
@@ -140,5 +127,5 @@ export function useView(scene: Scene) {
     };
   }, [fit, zoom]);
 
-  return { svg, view, fit, focus, pan, zoom, reveal, hold };
+  return { svg, view, fit, pan, zoom, reveal, hold };
 }

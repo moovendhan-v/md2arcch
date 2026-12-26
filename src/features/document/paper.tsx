@@ -5,6 +5,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DiagramScene } from "@/components/diagram/diagram-scene";
 import { viewBox } from "@/domain/layout/types";
+import { remarksIn } from "@/domain/present/moments";
 import { parseTitle } from "@/domain/document/blocks";
 import { parse } from "@/domain/dsl/parse";
 import { layout } from "@/domain/layout";
@@ -30,9 +31,12 @@ const PARTS: Components = {
   img: ({ src, alt }) => (typeof src === "string" && /^https:/.test(src) ? <img src={src} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" /> : <em>{alt}</em>),
 };
 
-const Text = ({ children }: { children: string }) => (children.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={PARTS}>{children}</Markdown> : null);
+const Text = ({ children }: { children: string }) => {
+  const text = remarksIn(children).rest;
+  return text.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={PARTS}>{text}</Markdown> : null;
+};
 
-function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdit(): void }) {
+function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdit?(): void }) {
   const { data: scene, error } = useQuery({
     // The heading of the page is above it already.
     queryKey: ["paper", page.source],
@@ -41,30 +45,35 @@ function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdi
     staleTime: Infinity,
   });
   const empty = scene && !scene.nodes.length && !scene.groups.length;
+  const drawn = (
+    <>
+      {error ? (
+        <span className="block rounded-xl border border-dashed p-8 text-sm text-destructive">This diagram cannot be drawn: {error.message}</span>
+      ) : empty ? (
+        <span className="block rounded-xl border border-dashed p-8 text-sm text-muted-foreground">An empty diagram. Click to draw it.</span>
+      ) : scene ? (
+        <svg role="img" aria-label={`Diagram: ${page.name}`} className="mx-auto h-auto w-full max-sm:min-w-(--least)" style={{ maxWidth: scene.width * 1.2, "--least": `${scene.width * 0.5}px` } as CSSProperties} viewBox={viewBox(scene)}>
+          <DiagramScene scene={scene} palette={palette} />
+        </svg>
+      ) : (
+        <span className="block h-48 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />
+      )}
+    </>
+  );
   return (
     <figure className="group relative my-6 break-inside-avoid">
-      <button type="button" aria-label={`Edit the diagram ${page.name}`} className="block w-full cursor-pointer overflow-x-auto rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={onEdit}>
-        {error ? (
-          <span className="block rounded-xl border border-dashed p-8 text-sm text-destructive">This diagram cannot be drawn: {error.message}</span>
-        ) : empty ? (
-          <span className="block rounded-xl border border-dashed p-8 text-sm text-muted-foreground">An empty diagram. Click to draw it.</span>
-        ) : scene ? (
-          <svg role="img" aria-label={`Diagram: ${page.name}`} className="mx-auto h-auto w-full max-sm:min-w-(--least)" style={{ maxWidth: scene.width * 1.2, "--least": `${scene.width * 0.5}px` } as CSSProperties} viewBox={viewBox(scene)}>
-            <DiagramScene scene={scene} palette={palette} />
-          </svg>
-        ) : (
-          <span className="block h-48 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />
-        )}
+      {!onEdit ? <div className="overflow-x-auto rounded-xl">{drawn}</div> : <><button type="button" aria-label={`Edit the diagram ${page.name}`} className="block w-full cursor-pointer overflow-x-auto rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={onEdit}>
+        {drawn}
       </button>
       <span aria-hidden data-no-print="" className="pointer-events-none absolute top-2 right-2 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1 text-xs font-medium opacity-0 shadow-md transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         <Pencil className="size-3.5" /> Edit on the canvas
-      </span>
+      </span></>}
     </figure>
   );
 }
 
 /** A workspace as the page it describes: its text, with the diagrams drawn. */
-export function Paper({ space, pages, palette, onEdit, ref }: { space: Space; pages: Doc[]; palette: Palette; onEdit(page: Doc): void; ref?: Ref<HTMLElement> }) {
+export function Paper({ space, pages, palette, onEdit, ref }: { space: Space; pages: Doc[]; palette: Palette; /** Missing where it is only read. */ onEdit?(page: Doc): void; ref?: Ref<HTMLElement> }) {
   const title = parseTitle(space.head);
   return (
     <article ref={ref} aria-label={space.name} className="paper mx-auto w-full max-w-[1180px] overflow-hidden rounded-2xl border bg-background shadow-sm">
@@ -91,7 +100,7 @@ export function Paper({ space, pages, palette, onEdit, ref }: { space: Space; pa
           return (
             <section key={p.id}>
               <Text>{twice ? before.replace(/^\s*#+[^\n]*\n?/, "") : before}</Text>
-              <Drawing page={p} palette={palette} onEdit={() => onEdit(p)} />
+              <Drawing page={p} palette={palette} onEdit={onEdit && (() => onEdit(p))} />
               <Text>{p.after}</Text>
             </section>
           );

@@ -36,6 +36,7 @@ const KEYS: [keys: string, does: string][] = [
   ["Ctrl / ⌘ D", "Duplicate"],
   ["Arrow keys", "Move between nodes"],
   ["Enter, Delete", "Rename or remove what is selected"],
+  ["Present: ← →, P, V, F", "Go through the steps, play, read aloud, full screen"],
   ["Ctrl / ⌘ Z", "Undo, in the code and on the canvas"],
 ];
 
