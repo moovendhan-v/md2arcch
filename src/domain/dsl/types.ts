@@ -13,6 +13,10 @@ export interface Field {
 /** How far something was moved by hand from where it would be, in steps of 8: right and down. */
 export type Move = [x: number, y: number];
 
+/** Where on something a connection leaves or arrives: the middle of a side, or towards one of its ends. */
+export const ANCHORS = ["right", "right-top", "right-bottom", "left", "left-top", "left-bottom", "bottom", "bottom-left", "bottom-right", "top", "top-left", "top-right"] as const;
+export type Anchor = (typeof ANCHORS)[number];
+
 export interface DiagramNode {
   id: string;
   label: string;
@@ -49,6 +53,9 @@ export interface DiagramEdge {
   color?: string;
   /** Its place in the flow, such as 1, 2, 3a or 3b. */
   step?: string;
+  /** Chosen by hand. Without them it finds its place by itself. */
+  fromAt?: Anchor;
+  toAt?: Anchor;
 }
 
 export interface Diagram {

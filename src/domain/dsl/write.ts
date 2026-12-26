@@ -1,4 +1,4 @@
-import { fullLabel, writeMove } from "./parse";
+import { fullLabel, writeMove, writeStyle } from "./parse";
 import type { Diagram, DiagramGroup, DiagramNode } from "./types";
 
 const clean = (s: string) => s.replace(/["\n\r{}[\]]/g, " ").trim();
@@ -37,6 +37,6 @@ export function write(d: Diagram): string {
   level(undefined, "");
 
   if (d.edges.length) out.push("");
-  for (const e of d.edges) out.push(`${e.step ? `${e.step}. ` : ""}${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}${e.color ? ` [color: ${e.color}]` : ""}`);
+  for (const e of d.edges) out.push(`${e.step ? `${e.step}. ` : ""}${e.from} ${e.both ? "<->" : e.dashed ? "-->" : "->"} ${e.to}${e.label ? ` : ${clean(e.label)}` : ""}${writeStyle(e)}`);
   return out.join("\n") + "\n";
 }

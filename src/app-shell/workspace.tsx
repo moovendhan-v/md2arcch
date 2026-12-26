@@ -232,8 +232,8 @@ function Studio() {
     write: (at) => added("node", addNode(doc.source, diagram.kind, { label: "Text", shape: "text" }, at), true),
     wrap,
     duplicate: (id) => added("node", duplicateNode(doc.source, id)),
-    connect: (from, to) => {
-      change(continueSteps(connect(doc.source, from, to), diagram.edges.length));
+    connect: (from, to, at) => {
+      change(continueSteps(connect(doc.source, from, to, at), diagram.edges.length));
       choose({ kind: "edge", index: diagram.edges.length });
     },
     rename: (id, label) => {
@@ -482,7 +482,7 @@ function Studio() {
                 )}
                 {!tipsSeen && !selection && !looking && scene.nodes.length > 0 && (
                   <div className="absolute bottom-16 left-1/2 flex w-max max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover py-1 pr-1 pl-3 text-xs text-muted-foreground shadow-md">
-                    <span>{phone ? "Tap a node to edit it. Drag its + to connect." : "Click to edit. Drag to move. Drag a + to connect."}</span>
+                    <span>{phone ? "Tap a node to edit it. Drag its dots to connect." : "Click to edit. Drag to move. Drag a dot to connect."}</span>
                     <Button variant="ghost" size="icon-xs" aria-label="Hide tip" onClick={hideTips}><X /></Button>
                   </div>
                 )}

@@ -1,4 +1,4 @@
-import type { Direction } from "@/domain/dsl/types";
+import { ANCHORS, type Anchor, type Direction } from "@/domain/dsl/types";
 import { edgeLabel, groupHeader, TILE } from "./size";
 import type { Box, Point, Scene } from "./types";
 
@@ -66,13 +66,42 @@ function ports(s: Scene, id: string, inward: boolean, down: boolean): Port[] {
   return inward ? sides.map((p) => ({ ...p, out: (p.out + 2) % 4 })) : sides;
 }
 
+const SIDES = ["right", "bottom", "left", "top"];
+
+/** Where the dot with this name is. */
+export function anchorAt(s: Scene, id: string, at: Anchor): (Point & { out: number }) | null {
+  const all = ports(s, id, false, false);
+  const [side, to] = at.split("-");
+  const out = SIDES.indexOf(side);
+  // The first one on a side is the one in its middle.
+  const mid = all.find((p) => p.out === out);
+  if (!mid) return null;
+  const n = s.nodes.find((x) => x.id === id);
+  const { x, y, width, height } = n ?? s.groups.find((g) => g.id === id)!;
+  const part = !to || n?.shape === "diamond" ? 0 : to === "left" || to === "top" ? -1 : 1;
+  const reach = n?.tile ? TILE / 4 : (out % 2 ? width : height) / 4;
+  // Beside the name of a group there is no room.
+  if (!n) return out % 2 ? { x: x + width / 2 + part * reach, y: mid.y, out } : { x: mid.x, y: y + height / 2 + part * reach, out };
+  return out % 2 ? { x: mid.x + part * reach, y: mid.y, out } : { x: mid.x, y: mid.y + part * reach, out };
+}
+/** All dots of something; a diamond has them only at its corners. */
+export const anchorsOf = (s: Scene, id: string): (Point & { at: Anchor })[] =>
+  ANCHORS.filter((at) => !at.includes("-") || s.nodes.find((n) => n.id === id)?.shape !== "diamond").flatMap((at) => {
+    const p = anchorAt(s, id, at);
+    return p ? [{ at, x: p.x, y: p.y }] : [];
+  });
+
 const friends = (a: Edge, b: Edge) => a.dashed === b.dashed && a.color === b.color && (a.from === b.from || a.to === b.to);
 
-function find(s: Scene, e: Edge, others: Edge[], down: boolean): Point[] | null {
+function find(s: Scene, e: Edge, others: Edge[], down: boolean, pinned = true): Point[] | null {
   const parent = new Map([...s.nodes, ...s.groups].map((x) => [x.id, x.parent]));
   const inside = (id: string | undefined, group: string): boolean => !!id && (id === group || inside(parent.get(id), group));
-  const from = ports(s, e.from, inside(e.to, e.from), down);
-  const to = ports(s, e.to, inside(e.from, e.to), down);
+  const joints = (id: string, inward: boolean, at?: Anchor): Port[] => {
+    const own = at && anchorAt(s, id, at);
+    return own ? [{ ...own, out: inward ? (own.out + 2) % 4 : own.out, cost: 0 }] : ports(s, id, inward, down);
+  };
+  const from = joints(e.from, inside(e.to, e.from), pinned ? e.fromAt : undefined);
+  const to = joints(e.to, inside(e.from, e.to), pinned ? e.toAt : undefined);
   if (!from.length || !to.length) return null;
 
   const walls = solids(s);
@@ -251,7 +280,7 @@ export function reroute(s: Scene, which: number[], direction: Direction) {
   const placed = s.edges.filter((_, i) => !todo.has(i));
   for (const i of which.toSorted((a, b) => far(s.edges[a]) - far(s.edges[b]))) {
     const e = s.edges[i];
-    const points = find(s, e, placed, direction === "down");
+    const points = find(s, e, placed, direction === "down") ?? (e.fromAt || e.toAt ? find(s, e, placed, direction === "down", false) : null);
     // With no way around, a straight line still says what is joined.
     e.points = points ?? [middle(e.from), middle(e.to)];
     if (edgeLabel(e).width) e.labelAt = labelSpot(s, e, e.points, placed);

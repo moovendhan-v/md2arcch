@@ -1,4 +1,4 @@
-import { KINDS, SHAPES, type Diagram, type DiagramKind, type DiagramNode, type Direction, type Move, type ParseResult, type Problem, type Shape } from "./types";
+import { ANCHORS, KINDS, SHAPES, type Anchor, type Diagram, type DiagramKind, type DiagramNode, type Direction, type Move, type ParseResult, type Problem, type Shape } from "./types";
 
 const ID = String.raw`[A-Za-z_][\w.-]*?`;
 export const ARROWS = ["<->", "-->", "->"] as const;
@@ -24,11 +24,27 @@ export function takeStep(line: string): { step?: string; rest: string } {
   return m ? { step: m[1].toLowerCase(), rest: line.slice(m[0].length) } : { rest: line };
 }
 
-const EDGE_COLOR = /\s*\[\s*color\s*:\s*(#[0-9a-fA-F]{3,8})\s*\]$/;
-/** The colour at the end of a connection: `api -> db : SQL [color: #16a34a]`. */
-export function takeColor(line: string): { color?: string; rest: string } {
-  const m = EDGE_COLOR.exec(line);
-  return m ? { color: m[1], rest: line.slice(0, m.index) } : { rest: line };
+/** What is said about a connection at its end. In a chain, `fromAt` is about its first name and `toAt` about its last. */
+export interface EdgeStyle {
+  color?: string;
+  fromAt?: Anchor;
+  toAt?: Anchor;
+}
+const EDGE_STYLE = /\s*\[((?:\s*(?:color|from|to)\s*:\s*[#\w-]+\s*,?)+)\]$/;
+/** `api -> db : SQL [color: #16a34a, from: right, to: top-left]`. */
+export function takeStyle(line: string): { style: EdgeStyle; rest: string; bad?: string } {
+  const m = EDGE_STYLE.exec(line);
+  if (!m) return { style: {}, rest: line };
+  const { color, from, to } = parseAttrs(m[1]);
+  const at = (s?: string) => ((ANCHORS as readonly string[]).includes(s ?? "") ? (s as Anchor) : undefined);
+  // Anything else in brackets is a part of the label.
+  if (color && !/^#[0-9a-fA-F]{3,8}$/.test(color)) return { style: {}, rest: line };
+  const [fromAt, toAt] = [at(from), at(to)];
+  return { style: { ...(color && { color }), ...(fromAt && { fromAt }), ...(toAt && { toAt }) }, rest: line.slice(0, m.index), bad: from && !fromAt ? from : to && !toAt ? to : undefined };
+}
+export function writeStyle({ color, fromAt, toAt }: EdgeStyle): string {
+  const all = [color && `color: ${color}`, fromAt && `from: ${fromAt}`, toAt && `to: ${toAt}`].filter(Boolean);
+  return all.length ? ` [${all.join(", ")}]` : "";
 }
 
 /** `"Lambda | Create order"` is a name with small text under it. */
@@ -147,7 +163,8 @@ export function parse(source: string): ParseResult {
 
     if (ARROW_SPLIT.test(line.replace(/"[^"]*"/g, '""'))) {
       const { step, rest: numbered } = takeStep(line);
-      const { color, rest } = takeColor(numbered);
+      const { style: { color, fromAt, toAt }, rest, bad } = takeStyle(numbered);
+      if (bad) report(`Unknown side "${bad}". Use right, left, top or bottom, or a place on it such as top-left.`);
       const colon = rest.indexOf(":");
       const chain = colon < 0 ? rest : rest.slice(0, colon);
       const label = colon < 0 ? undefined : rest.slice(colon + 1).trim().replace(/^"|"$/g, "") || undefined;
@@ -157,7 +174,7 @@ export function parse(source: string): ParseResult {
       for (const id of ids) if (!groupIds.has(id)) ensure(id);
       for (let i = 0; i + 1 < ids.length; i++) {
         const arrow = parts[i * 2 + 1];
-        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->", ...(step && { step: stepAfter(step, i) }), ...(color && { color }) });
+        diagram.edges.push({ from: ids[i], to: ids[i + 1], label, dashed: arrow === "-->", both: arrow === "<->", ...(step && { step: stepAfter(step, i) }), ...(color && { color }), ...(i === 0 && fromAt && { fromAt }), ...(i + 2 === ids.length && toAt && { toAt }) });
       }
       return;
     }

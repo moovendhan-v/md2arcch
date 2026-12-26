@@ -1,5 +1,5 @@
-import { readMove, stepAfter, stripComment, writeMove } from "@/domain/dsl/parse";
-import type { DiagramKind, Move, Shape } from "@/domain/dsl/types";
+import { readMove, stepAfter, stripComment, writeMove, writeStyle, type EdgeStyle } from "@/domain/dsl/parse";
+import type { Anchor, DiagramKind, Move, Shape } from "@/domain/dsl/types";
 import { scan, type Line } from "./scan";
 
 /** Edits made on the canvas, as changes to the source text. */
@@ -174,8 +174,8 @@ export function addGroup(source: string, look: Look, place: { group?: string; ar
   return { source: around.reduce((s, n) => moveTo(s, n, id), insert(source, [head, "}"], parent)), id };
 }
 
-export function connect(source: string, from: string, to: string): string {
-  return append(source, `${from} -> ${to}`);
+export function connect(source: string, from: string, to: string, at: { fromAt?: Anchor; toAt?: Anchor } = {}): string {
+  return append(source, writeEdge([from, to], ["->"], undefined, undefined, at));
 }
 
 /** Name a node or group that was just added, and make its id follow the name. */
@@ -188,18 +188,21 @@ export function nameNode(source: string, id: string, label: string): { source: s
   scan(lines.join("\n")).forEach((l, i) => {
     const own = l.kind === "edge" ? l.ids.includes(id) : "id" in l && l.id === id;
     if (!own) return;
-    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label, l.step, l.color) : write({ ...(l as Declared), id: next });
+    const text = l.kind === "edge" ? writeEdge(l.ids.map((x) => (x === id ? next : x)), l.arrows, l.label, l.step, l.style) : write({ ...(l as Declared), id: next });
     lines[i] = indentOf(lines[i]) + text + commentOf(lines[i]);
   });
   return { source: lines.join("\n"), id: next };
 }
 
-export function writeEdge(chain: string[], arrows: string[], label?: string, step?: string, color?: string): string {
+export function writeEdge(chain: string[], arrows: string[], label?: string, step?: string, style: EdgeStyle = {}): string {
   const text = (step ? `${step}. ` : "") + chain.map((id, i) => (i ? `${arrows[i - 1]} ${id}` : id)).join(" ");
-  const end = color ? ` [color: ${color}]` : "";
+  const end = writeStyle(style);
   if (!label) return text + end;
   return `${text} : ${/#/.test(label) ? `"${label}"` : label}${end}`;
 }
+
+/** What is said about a chain, for its connections from `start` up to `end`. */
+export const partOf = (l: Extract<Line, { kind: "edge" }>, start: number, end: number): EdgeStyle => ({ color: l.style.color, fromAt: start === 0 ? l.style.fromAt : undefined, toAt: end === l.arrows.length ? l.style.toAt : undefined });
 
 /** Drop connections from a chain; what remains stays in as few chains as possible. */
 function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolean): string[] {
@@ -207,7 +210,7 @@ function cut(l: Extract<Line, { kind: "edge" }>, gone: (index: number) => boolea
   let start = 0;
   for (let i = 0; i <= l.arrows.length; i++) {
     if (i < l.arrows.length && !gone(i)) continue;
-    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label, stepAfter(l.step, start), l.color));
+    if (i > start) out.push(writeEdge(l.ids.slice(start, i + 1), l.arrows.slice(start, i), l.label, stepAfter(l.step, start), partOf(l, start, i)));
     start = i + 1;
   }
   return out;
@@ -288,6 +291,9 @@ export interface EdgeLook {
   /** Let it start, or end, at another node or group. */
   from?: string;
   to?: string;
+  /** Where it leaves and arrives; null lets it find its place by itself, as does a new `from` or `to`. */
+  fromAt?: Anchor | null;
+  toAt?: Anchor | null;
   /** null removes it. */
   step?: string | null;
   color?: string | null;
@@ -306,18 +312,22 @@ export function editEdge(source: string, index: number, look: EdgeLook | null): 
     const at = index - seen;
     seen += l.arrows.length;
     if (at >= l.arrows.length) continue;
-    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label, l.step, l.color)] : [];
-    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1), l.color)] : [];
+    const before = at > 0 ? [writeEdge(l.ids.slice(0, at + 1), l.arrows.slice(0, at), l.label, l.step, partOf(l, 0, at))] : [];
+    const after = at + 1 < l.arrows.length ? [writeEdge(l.ids.slice(at + 1), l.arrows.slice(at + 1), l.label, stepAfter(l.step, at + 1), partOf(l, at + 1, l.arrows.length))] : [];
     const pair = l.ids.slice(at, at + 2);
     if (look?.reverse) pair.reverse();
     if (look?.from) pair[0] = look.from;
     if (look?.to) pair[1] = look.to;
     const arrow = look?.arrow ?? l.arrows[at];
-    const color = look?.color === undefined ? l.color : (look.color ?? undefined);
+    const color = look?.color === undefined ? l.style.color : (look.color ?? undefined);
+    const now = partOf(l, at, at + 1);
+    const [a, b] = look?.reverse ? [now.toAt, now.fromAt] : [now.fromAt, now.toAt];
+    const fromAt = look?.fromAt === undefined ? (look?.from ? undefined : a) : (look.fromAt ?? undefined);
+    const toAt = look?.toAt === undefined ? (look?.to ? undefined : b) : (look.toAt ?? undefined);
     // The label stays on the first half.
-    const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow], undefined, undefined, color)] : [];
+    const rest = look?.via ? [writeEdge([look.via, pair[1]], [arrow], undefined, undefined, { color, toAt })] : [];
     if (look?.via) pair[1] = look.via;
-    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined), color), ...rest] : [];
+    const own = look ? [writeEdge(pair, [arrow], look.label === undefined ? l.label : clean(look.label) || undefined, look.step === undefined ? stepAfter(l.step, at) : (look.step ?? undefined), { color, fromAt, toAt: look.via ? undefined : toAt }), ...rest] : [];
     const text = [...before, ...own, ...after];
     const next = lines.toSpliced(i, 1, ...text.map((t, k) => indentOf(lines[i]) + t + (k === 0 ? commentOf(lines[i]) : ""))).join("\n");
     return keepNodes(source, next);
