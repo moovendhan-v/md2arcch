@@ -1,0 +1,14 @@
+{
+  "scopeName": "markdown.md2arch.injection",
+  "injectionSelector": "L:text.html.markdown",
+  "patterns": [
+    {
+      "begin": "^(\\s*)(`{3,}|~{3,})\\s*(md2arch)\\b[^`]*$",
+      "end": "^\\s*\\2\\s*$",
+      "name": "markup.fenced_code.block.markdown",
+      "beginCaptures": { "2": { "name": "punctuation.definition.markdown" }, "3": { "name": "fenced_code.block.language.markdown" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.markdown" } },
+      "patterns": [{ "begin": "(?<=^|\\G)", "while": "^(?!\\s*(`{3,}|~{3,})\\s*$)", "contentName": "meta.embedded.block.md2arch", "patterns": [{ "include": "source.md2arch" }] }]
+    }
+  ]
+}

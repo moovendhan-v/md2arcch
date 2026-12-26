@@ -1,0 +1,7 @@
+{
+  "Architecture diagram": {
+    "prefix": ["md2arch", "diagram"],
+    "description": "A diagram with a group, drawn by md2arch",
+    "body": ["```md2arch", "${1:user} -> ${2:api} : ${3:HTTPS}", "", "group ${4:backend} \"${5:Backend}\" {", "\t$2 \"${6:API}\" [icon: ${7:server}]", "\tdb \"Orders\" [icon: postgres]", "}", "", "$2 -> db : SQL", "```", "$0"]
+  }
+}

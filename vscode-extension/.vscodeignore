@@ -1,0 +1,11 @@
+**
+!dist/**
+!media/icon.png
+!media/*.svg
+!syntaxes/*.json
+!snippets.json
+!language-configuration.json
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE

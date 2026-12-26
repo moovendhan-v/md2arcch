@@ -10,6 +10,8 @@ export type Voice = "off" | "device" | NaturalVoice;
 export const NATURAL_VOICES = [["af_heart", "Heart", "American"], ["am_michael", "Michael", "American"], ["bf_emma", "Emma", "British"], ["bm_george", "George", "British"]] as const;
 export type NaturalVoice = (typeof NATURAL_VOICES)[number][0];
 export const isNatural = (v: Voice): v is NaturalVoice => v !== "off" && v !== "device";
+/** They come with the website, so there are none in the VS Code extension. */
+export const hasNatural = () => location.protocol.startsWith("http");
 export const canSpeak = () => typeof speechSynthesis !== "undefined";
 
 /** Kokoro, an open voice model that runs in the browser: the text is not sent anywhere. */

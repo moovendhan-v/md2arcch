@@ -1,0 +1,23 @@
+{
+  "scopeName": "source.md2arch",
+  "name": "md2arch",
+  "patterns": [{ "include": "#line" }],
+  "repository": {
+    "line": {
+      "patterns": [
+        { "name": "comment.line.number-sign.md2arch", "match": "(?:^|(?<=\\s))#(?![0-9a-fA-F]{3,8}\\b).*$" },
+        { "match": "^\\s*(diagram)\\s+(architecture|flowchart|erd|sequence)\\b", "captures": { "1": { "name": "keyword.control.md2arch" }, "2": { "name": "constant.language.md2arch" } } },
+        { "match": "^\\s*(direction)\\s+(right|down)\\b", "captures": { "1": { "name": "keyword.control.md2arch" }, "2": { "name": "constant.language.md2arch" } } },
+        { "match": "^\\s*(title)\\s+(?!-|<)(.+)$", "captures": { "1": { "name": "keyword.control.md2arch" }, "2": { "name": "string.unquoted.md2arch" } } },
+        { "match": "^\\s*(group|entity)\\s+([A-Za-z_][\\w.-]*)", "captures": { "1": { "name": "keyword.control.md2arch" }, "2": { "name": "entity.name.type.md2arch" } } },
+        { "match": "^\\s*(\\d{1,3}[a-zA-Z]?[.)])(?=\\s)", "captures": { "1": { "name": "constant.numeric.md2arch" } } },
+        { "name": "string.quoted.double.md2arch", "match": "\"[^\"]*\"" },
+        { "begin": "\\[", "end": "\\]|$", "beginCaptures": { "0": { "name": "punctuation.definition.md2arch" } }, "endCaptures": { "0": { "name": "punctuation.definition.md2arch" } }, "patterns": [
+          { "match": "([\\w]+)\\s*(:)\\s*([^,\\]]+)", "captures": { "1": { "name": "variable.parameter.md2arch" }, "2": { "name": "punctuation.separator.md2arch" }, "3": { "name": "constant.other.md2arch" } } }
+        ] },
+        { "name": "keyword.operator.md2arch", "match": "<->|-->|->" },
+        { "match": "\\s:\\s*([^\\[]+)", "captures": { "1": { "name": "string.unquoted.md2arch" } } }
+      ]
+    }
+  }
+}
