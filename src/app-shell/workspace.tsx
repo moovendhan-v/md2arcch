@@ -56,6 +56,7 @@ import { pagesIn, repoOf, selectActive, selectSpace, textOf, useDocuments } from
 import { breakStep, joinStep, redo, undo, useHistory } from "@/stores/history";
 import { useIcons } from "@/stores/icons";
 import { useUi } from "@/stores/ui";
+import { useEarlyVoice } from "@/features/present/use-speech";
 
 export function Workspace() {
   const [ready, setReady] = useState(false);
@@ -90,6 +91,8 @@ type DialogName = "present" | "share" | "new" | "analyze" | "open" | "commit" | 
 function Studio() {
   const doc = useDocuments(selectActive);
   const docs = useDocuments((s) => s.docs);
+  const speaker = useUi((s) => s.speaker);
+  useEarlyVoice(!!doc?.source.trim() && speaker === "off");
   const spaces = useDocuments((s) => s.spaces);
   const space = useDocuments(selectSpace);
   const text = textOf(space, docs);

@@ -8,7 +8,7 @@ import { parseBook } from "@/domain/workspace/markdown";
 import { Drawing } from "@/features/document/paper";
 import { PageRow } from "@/features/present/page-row";
 import { Stage } from "@/features/present/stage";
-import { useAhead } from "@/features/present/use-speech";
+import { useAhead, useEarlyVoice } from "@/features/present/use-speech";
 import { useUi } from "@/stores/ui";
 
 /**
@@ -71,6 +71,7 @@ export function Embed() {
   const pages = useMemo(() => (show ? parseBook(show.md).pages : []), [show]);
   const voice = useUi((s) => s.speaker);
   useAhead(pages, voice);
+  useEarlyVoice(pages.length > 0 && voice === "off");
   if (!show) return null;
   const palette = PALETTES[show.dark ? "dark" : "light"];
   const page = pages[Math.min(at, pages.length - 1)];
