@@ -1,5 +1,5 @@
-import { fullLabel, writeMove, writeStyle } from "./parse";
-import type { Diagram, DiagramGroup, DiagramNode } from "./types";
+import { fullLabel, writeMove, writeStyle, writeTraffic } from "./parse";
+import type { Diagram, DiagramGroup, DiagramNode, Traffic } from "./types";
 
 const clean = (s: string) => s.replace(/["\n\r{}[\]]/g, " ").trim();
 
@@ -15,8 +15,8 @@ export function write(d: Diagram): string {
   if (d.title) out.push(`title ${clean(d.title)}`);
   out.push(`direction ${d.direction}`, "");
 
-  const declare = (n: DiagramGroup & { shape?: string; note?: string }) => {
-    const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`, n.move && `move: ${writeMove(n.move)}`].filter(Boolean).join(", ");
+  const declare = (n: DiagramGroup & { shape?: string; note?: string; traffic?: Traffic }) => {
+    const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`, n.move && `move: ${writeMove(n.move)}`, ...writeTraffic(n.traffic)].filter(Boolean).join(", ");
     return `${n.id} "${clean(fullLabel(n))}"${attrs ? ` [${attrs}]` : ""}`;
   };
   const node = (n: DiagramNode, pad: string) => {

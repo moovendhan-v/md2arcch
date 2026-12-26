@@ -36,7 +36,7 @@ const Text = ({ children }: { children: string }) => {
   return text.trim() ? <Markdown remarkPlugins={[remarkGfm]} components={PARTS}>{text}</Markdown> : null;
 };
 
-function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdit?(): void }) {
+export function Drawing({ page, palette, onEdit }: { page: Pick<Doc, "name" | "source">; palette: Palette; onEdit?(): void }) {
   const { data: scene, error } = useQuery({
     // The heading of the page is above it already.
     queryKey: ["paper", page.source],

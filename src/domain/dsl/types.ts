@@ -17,6 +17,20 @@ export type Move = [x: number, y: number];
 export const ANCHORS = ["right", "right-top", "right-bottom", "left", "left-top", "left-bottom", "bottom", "bottom-left", "bottom-right", "top", "top-left", "top-right"] as const;
 export type Anchor = (typeof ANCHORS)[number];
 
+/** What is known about the requests something gets, to show them in Present. Rates are per second. */
+export interface Traffic {
+  /** It sends this many. */
+  sends?: number;
+  /** One copy of it can take this many. */
+  handles?: number;
+  /** The least and the most copies. */
+  scale?: [min: number, max: number];
+  /** More than this is turned away. */
+  limit?: number;
+  /** Of one copy, as written: `0.25 vCPU 1 GB`. */
+  size?: string;
+}
+
 export interface DiagramNode {
   id: string;
   label: string;
@@ -32,6 +46,7 @@ export interface DiagramNode {
   move?: Move;
   /** ERD columns; only entities have them. */
   fields?: Field[];
+  traffic?: Traffic;
 }
 
 export interface DiagramGroup {

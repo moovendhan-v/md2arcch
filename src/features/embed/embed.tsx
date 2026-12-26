@@ -1,0 +1,80 @@
+"use client";
+
+import { X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { PALETTES } from "@/domain/render/palette";
+import { parseBook } from "@/domain/workspace/markdown";
+import { Drawing } from "@/features/document/paper";
+import { PageRow } from "@/features/present/page-row";
+import { Stage } from "@/features/present/stage";
+import { useUi } from "@/stores/ui";
+
+/**
+ * Diagrams inside another page, such as Md2Magic's. That page sends the Markdown with
+ * `{ type: "md2magic:show", md, mode: "view" | "present" | "live", dark }` once it has heard `md2magic:ready`, and hears
+ * `{ type: "md2magic:size", height }` and `md2magic:close`. Nothing here reads an account or a repository.
+ */
+interface Show {
+  md: string;
+  mode: "view" | "present" | "live";
+  dark: boolean;
+}
+const tell = (type: string, more = {}) => window.parent.postMessage({ type: `md2magic:${type}`, ...more }, "*");
+
+export function Embed() {
+  const [show, setShow] = useState<Show | null>(null);
+  const [at, setAt] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    void useUi.persist.rehydrate();
+    const hear = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.data?.type !== "md2magic:show" || typeof e.data.md !== "string") return;
+      const { md, mode, dark } = e.data;
+      // Only here: it is not the theme someone chose for md2arch.
+      document.documentElement.classList.toggle("dark", !!dark);
+      setShow({ md, mode: mode === "present" || mode === "live" ? mode : "view", dark: !!dark });
+    };
+    window.addEventListener("message", hear);
+    tell("ready");
+    return () => window.removeEventListener("message", hear);
+  }, []);
+
+  const full = !!show && show.mode !== "view";
+  useEffect(() => {
+    const el = root.current;
+    if (!el || full) return;
+    const watch = new ResizeObserver(() => tell("size", { height: Math.ceil(el.getBoundingClientRect().height) }));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [full, show === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!full) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && tell("close");
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [full]);
+
+  const pages = useMemo(() => (show ? parseBook(show.md).pages : []), [show]);
+  if (!show) return null;
+  const palette = PALETTES[show.dark ? "dark" : "light"];
+  const page = pages[Math.min(at, pages.length - 1)];
+  if (!page) return <div ref={root} className="p-6 text-sm text-muted-foreground">There is no diagram here.</div>;
+  if (full) {
+    return (
+      <div data-full="" className="flex h-dvh flex-col bg-background">
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b px-3 sm:px-5">
+          <h1 className="min-w-0 truncate text-sm font-semibold">{page.name}</h1>
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={() => tell("close")}><X /> Close</Button>
+        </header>
+        <PageRow pages={pages} at={at} onPick={setAt} />
+        <Stage key={at} name={page.name} source={page.source} notes={`${page.before}\n${page.after}`} palette={palette} startLive={show.mode === "live"} onNext={at + 1 < pages.length ? () => setAt(at + 1) : undefined} onPrevious={at > 0 ? () => setAt(at - 1) : undefined} />
+      </div>
+    );
+  }
+  return (
+    <div ref={root} className="flow-root px-4 sm:px-6" style={{ background: palette.background }}>
+      {pages.map((p, i) => <Drawing key={i} page={p} palette={palette} />)}
+    </div>
+  );
+}
