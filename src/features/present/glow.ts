@@ -26,7 +26,11 @@ interface Line {
 const STEP = 4;
 const SPEED = 170;
 const MOST = 500;
-const LANE = 3.2;
+/** Requests keep to one side of the line and answers to the other, like on a road. */
+const LANE = 4.5;
+const TAIL = 34;
+/** Seconds that a node lights up for something that arrives. */
+const RING = 0.7;
 
 function measure(d: string): Line {
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -45,13 +49,15 @@ function measure(d: string): Line {
 }
 
 /** Dots a second on a line: more for more requests, and never so many that they run together. */
-export const density = (rate: number) => (rate <= 0 ? 0 : Math.min(11, 0.7 + 1.25 * Math.log2(1 + rate / 8)));
+export const density = (rate: number) => (rate <= 0 ? 0 : Math.min(5.5, 0.5 + 0.62 * Math.log2(1 + rate / 8)));
 
 /** Draws what moves and what glows over the diagram. It keeps the dots; everything else it is told. */
 export class Glow {
   private lines: Line[];
   private dots: Dot[] = [];
   private due: number[];
+  /** How long ago something arrived at a node. */
+  private rings = new Map<string, { age: number; failed: boolean }[]>();
   constructor(private scene: Scene) {
     this.lines = scene.edges.map((e) => measure(roundedPath(e.points, 8)));
     this.due = scene.edges.map((_, i) => (i * 0.37) % 1);
@@ -60,12 +66,19 @@ export class Glow {
   /** `dt` in seconds, already with the chosen speed in it. */
   move(world: World, dt: number) {
     for (const d of this.dots) d.at += dt * SPEED;
+    for (const [id, all] of this.rings) this.rings.set(id, all.map((x) => ({ ...x, age: x.age + dt })).filter((x) => x.age < RING));
     const answers: Dot[] = [];
     this.dots = this.dots.filter((d) => {
       if (d.at < this.lines[d.edge].length) return true;
       const flow = world.flows[d.edge];
       if (d.kind === "request" && flow) {
-        if (Math.random() < flow.failing) answers.push({ edge: d.edge, at: 0, kind: "failed" });
+        const failed = Math.random() < flow.failing;
+        const e = this.scene.edges[d.edge];
+        const node = flow.against ? e.from : e.to;
+        const rings = this.rings.get(node) ?? [];
+        // One after the other, or a busy node would only flicker.
+        if (!rings.length || rings.at(-1)!.age > RING * 0.8) this.rings.set(node, [...rings, { age: 0, failed }]);
+        if (failed) answers.push({ edge: d.edge, at: 0, kind: "failed" });
         else if (flow.answers) answers.push({ edge: d.edge, at: 0, kind: "answer" });
       }
       return false;
@@ -90,7 +103,7 @@ export class Glow {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
     g.setTransform(ratio * view.z, 0, 0, ratio * view.z, ratio * view.x, ratio * view.y);
-    g.lineCap = g.lineJoin = "round";
+    g.lineJoin = "round";
 
     // Lines glow with how much goes through them.
     this.lines.forEach((line, i) => {
@@ -98,7 +111,7 @@ export class Glow {
       if (!flow || flow.rate < 0.05) return;
       const strength = Math.min(1, 0.35 + Math.log10(1 + flow.rate) / 4.5);
       g.strokeStyle = flow.failing > 0.01 ? colors.failed : colors.request;
-      for (const [width, alpha] of [[14, 0.07], [8, 0.12], [2.4, 0.6]]) {
+      for (const [width, alpha] of [[LANE * 2 + 9, 0.13], [1.6, 0.35]]) {
         g.lineWidth = width;
         g.globalAlpha = alpha * strength;
         g.stroke(line.shape);
@@ -115,9 +128,19 @@ export class Glow {
       const strength = Math.min(1, 0.4 + s.load * 0.6) * (hurt ? 0.8 + 0.2 * Math.sin(beat * 5) : 1);
       const [x, y, width, height] = n.tile ? [n.x + n.tile.x, n.y + n.tile.y, TILE, TILE] : [n.x, n.y, n.width, n.height];
       g.strokeStyle = hurt ? colors.failed : s.load >= 0.9 ? colors.busy : colors.request;
-      for (const [out, line, alpha] of [[8, 9, 0.1], [5, 6, 0.16], [3, 2, 0.75]]) {
+      for (const [out, line, alpha] of [[9, 10, 0.08], [6, 6, 0.14], [3.5, 2, 0.8]]) {
         g.lineWidth = line;
         g.globalAlpha = alpha * strength;
+        g.beginPath();
+        g.roundRect(x - out, y - out, width + out * 2, height + out * 2, 9 + out);
+        g.stroke();
+      }
+      for (const { age, failed } of this.rings.get(n.id) ?? []) {
+        const t = age / RING;
+        const out = 4 + 15 * (1 - (1 - t) ** 2);
+        g.strokeStyle = failed ? colors.failed : colors.request;
+        g.lineWidth = 2;
+        g.globalAlpha = 0.55 * (1 - t);
         g.beginPath();
         g.roundRect(x - out, y - out, width + out * 2, height + out * 2, 9 + out);
         g.stroke();
@@ -129,20 +152,31 @@ export class Glow {
       const way = world.flows[d.edge]?.against ? -1 : 1;
       const forward = (d.kind === "request") === (way === 1);
       const place = (at: number) => {
-        const i = Math.min(line.points.length / 4 - 1, Math.max(0, Math.round((forward ? at : line.length - at) / STEP))) * 4;
-        const side = forward ? -LANE : LANE;
-        return [line.points[i] + line.points[i + 2] * side, line.points[i + 1] + line.points[i + 3] * side];
+        const where = Math.min(line.points.length / 4 - 1.001, Math.max(0, (forward ? at : line.length - at) / STEP));
+        const i = Math.floor(where) * 4;
+        const [k, side, p] = [where % 1, forward ? -LANE : LANE, line.points];
+        const mix = (o: number) => p[i + o] + (p[i + o + 4] - p[i + o]) * k;
+        return [mix(0) + mix(2) * side, mix(1) + mix(3) * side];
       };
-      g.fillStyle = colors[d.kind];
-      // A short tail shows where it comes from.
-      for (const [behind, r, alpha] of [[0, 9, 0.16], [14, 1.6, 0.25], [9, 2.2, 0.4], [4.5, 2.7, 0.65], [0, 3.4, 1]]) {
-        if (d.at < behind) continue;
-        const [x, y] = place(d.at - behind);
-        g.globalAlpha = alpha;
+      g.strokeStyle = g.fillStyle = colors[d.kind];
+      // A tail that thins out shows where it comes from.
+      const tail = Math.min(d.at, TAIL);
+      const pieces = Math.ceil(tail / STEP);
+      let last = place(d.at - tail);
+      for (let i = 1; i <= pieces; i++) {
+        const next = place(d.at - tail + (tail * i) / pieces);
+        g.globalAlpha = 0.75 * (i / pieces) ** 2;
+        g.lineWidth = 0.8 + 3.4 * (i / pieces);
         g.beginPath();
-        g.arc(x, y, r, 0, Math.PI * 2);
-        g.fill();
+        g.moveTo(last[0], last[1]);
+        g.lineTo(next[0], next[1]);
+        g.stroke();
+        last = next;
       }
+      g.globalAlpha = 1;
+      g.beginPath();
+      g.arc(last[0], last[1], 3, 0, Math.PI * 2);
+      g.fill();
     }
     g.globalAlpha = 1;
   }

@@ -31,7 +31,7 @@ interface Ui {
   setView(view: View): void;
   setSplit(split: number): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "voice">>): void;
+  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "speaker">>): void;
 }
 
 export const useUi = create<Ui>()(
