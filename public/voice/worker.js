@@ -14,10 +14,26 @@ const load = () =>
     },
   }));
 
+const VOICES = ["af_heart", "am_michael", "bf_emma", "bm_george"];
+/** The other voices are small, so that changing to one of them does not wait for a download. Kept where kokoro-js looks for them. */
+const others = async () => {
+  const store = await caches.open("kokoro-voices");
+  for (const id of VOICES) {
+    const from = `https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/${id}.bin`;
+    if (await store.match(from)) continue;
+    const answer = await fetch(from);
+    if (answer.ok) await store.put(from, answer);
+  }
+};
+
+/** While the model is on its way: later this worker is too busy with making speech. */
+let asked;
+
 /** One at a time, in the order they were asked for. */
 let queue = Promise.resolve();
 const why = (e) => (e instanceof Error ? e.message : String(e));
 self.onmessage = ({ data: { id, text, voice } }) => {
+  asked ??= others().catch(() => {});
   queue = queue.then(async () => {
     let tts;
     try {

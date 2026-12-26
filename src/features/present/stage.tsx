@@ -7,7 +7,7 @@ import { calm } from "@/components/diagram/use-tween";
 import { useView } from "@/components/diagram/use-view";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { introOf, momentsOf, type Moment } from "@/domain/present/moments";
+import { introOf, linesOf, momentsOf, type Moment } from "@/domain/present/moments";
 import { hasTraffic, planOf, usualRate } from "@/domain/present/traffic";
 import type { Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
@@ -87,9 +87,8 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
   const say = moment?.say ?? intro.say;
-  const lines = useMemo(() => [intro.say, ...moments.map((m) => m.say)], [intro, moments]);
-  const { loading, preparing, problem } = useSpeech({ voice, at, lines, playing, onDone: setSpoken });
-  const waiting = loading !== null || preparing !== null;
+  const lines = useMemo(() => linesOf(name, source, notes), [name, source, notes]);
+  const { loading, waiting, progress, problem } = useSpeech({ voice, at, lines, playing, onDone: setSpoken });
   /** Mute, and back to the voice from before. */
   const lastVoice = useRef<Voice>(aloud ? voice : "device");
   const choose = (v: Voice) => {
@@ -183,6 +182,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
           </g>
         </svg>
         {modes}
+        <VoiceStatus {...{ loading, waiting, progress, problem }} />
         <ZoomBar z={view.z} zoom={zoom} fit={fit} />
       </div>
       {last > 0 && (
@@ -203,7 +203,6 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
-              {(waiting || problem) && <span role="status" className="text-xs text-muted-foreground">{problem ? "The natural voice did not load, so this is your device's." : loading !== null ? `Getting the voice, ${loading}%` : `Preparing the voice, ${preparing?.made} of ${preparing?.of}`}</span>}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Read aloud" title={aloud ? "Voice (V to mute)" : "Read each step aloud (V)"} className={aloud ? "text-primary" : "text-muted-foreground"}>{aloud ? <Volume2 /> : <VolumeX />}</Button>
@@ -218,7 +217,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
                         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural and quick, in English. The first time downloads about 20 MB.</DropdownMenuLabel>
                         {QUICK_VOICES.map(([id, name, how]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{how}</span></DropdownMenuRadioItem>)}
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural and fuller, but each step takes a while to make the first time. Downloads about 90 MB.</DropdownMenuLabel>
+                        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Natural and fuller. Downloads about 90 MB once, and prepares the steps before it begins.</DropdownMenuLabel>
                         {FULL_VOICES.map(([id, name, how]) => <DropdownMenuRadioItem key={id} value={id}>{name} <span className="text-muted-foreground">{how}</span></DropdownMenuRadioItem>)}
                         <DropdownMenuSeparator />
                         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Your text stays in this browser.</DropdownMenuLabel>
@@ -235,6 +234,24 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** How far the voice is, over the diagram so that nothing moves when it comes and goes. */
+function VoiceStatus({ loading, waiting, progress, problem }: ReturnType<typeof useSpeech>) {
+  if (!problem && loading === null && !progress) return null;
+  const left = progress?.seconds ? `, about ${progress.seconds} s left` : "";
+  const text = problem
+    ? "The natural voice did not load, so this is your device's."
+    : loading !== null
+      ? `Getting the voice, ${loading}%. Only once.`
+      : `${waiting ? "Preparing the voice" : "Voice"}: ${progress?.made} of ${progress?.of} ready${left}`;
+  const percent = loading ?? (progress ? (progress.made / progress.of) * 100 : 0);
+  return (
+    <div role="status" className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-10.5rem)] rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground tabular-nums">
+      {text}
+      {!problem && <span aria-hidden className="mt-1.5 block h-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${percent}%` }} /></span>}
     </div>
   );
 }
