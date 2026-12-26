@@ -87,7 +87,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
   const say = moment?.say ?? intro.say;
-  const { loading, problem } = useSpeech({ voice, at, text: say, ahead: moments[at]?.say, onDone: setSpoken });
+  const { loading, preparing, problem } = useSpeech({ voice, at, text: say, ahead: moments[at]?.say, onDone: setSpoken });
   /** Mute, and back to the voice from before. */
   const lastVoice = useRef<Voice>(aloud ? voice : "device");
   const choose = (v: Voice) => {
@@ -201,7 +201,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 max-sm:justify-center">
-              {(loading !== null || problem) && <span role="status" className="text-xs text-muted-foreground">{problem ? "The natural voice did not load, so this is your device's." : `Getting the voice, ${loading}%`}</span>}
+              {(loading !== null || preparing || problem) && <span role="status" className="text-xs text-muted-foreground">{problem ? "The natural voice did not load, so this is your device's." : loading !== null ? `Getting the voice, ${loading}%` : "Preparing the voice…"}</span>}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="icon" aria-label="Read aloud" title={aloud ? "Voice (V to mute)" : "Read each step aloud (V)"} className={aloud ? "text-primary" : "text-muted-foreground"}>{aloud ? <Volume2 /> : <VolumeX />}</Button>

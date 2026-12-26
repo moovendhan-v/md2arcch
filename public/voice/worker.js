@@ -20,7 +20,11 @@ self.onmessage = ({ data: { id, text, voice } }) => {
   queue = queue.then(async () => {
     let tts;
     try {
-      tts = await load();
+      // A large download on a shaky connection deserves a second try.
+      tts = await load().catch(() => {
+        model = undefined;
+        return new Promise((go) => setTimeout(go, 1000)).then(load);
+      });
     } catch (e) {
       model = undefined;
       return postMessage({ failed: why(e) });

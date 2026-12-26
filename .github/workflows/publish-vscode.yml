@@ -1,13 +1,15 @@
 # Pull requests build, test and package the extension; the .vsix is kept with the run.
-# To release: raise "version" in vscode-extension/package.json, merge, then push the tag vscode-v<version>.
+# To release: raise "version" in vscode-extension/package.json and merge. "Run workflow" on main does the same by hand.
+# A version that is already in the Marketplace is left alone.
 # The Marketplace trusts this file by its name ("Trusted publishing" of the publisher), so there is no token to store.
-name: VS Code extension
+name: Publish VS Code extension
 
 on:
   pull_request:
-    paths: ["src/**", "vscode-extension/**", "package.json", "package-lock.json", ".github/workflows/vscode-extension.yml"]
+    paths: ["src/**", "vscode-extension/**", "package.json", "package-lock.json", ".github/workflows/publish-vscode.yml"]
   push:
-    tags: ["vscode-v*"]
+    branches: [main]
+    paths: ["vscode-extension/package.json"]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +28,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: The tag matches the version
-        if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "vscode-v$(node -p "require('./vscode-extension/package.json').version")"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -44,7 +43,7 @@ jobs:
   # Apart from the build, so that no dependency's code runs where publishing is allowed.
   publish:
     needs: build
-    if: github.ref_type == 'tag'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -56,4 +55,4 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: vsix
-      - run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath md2arch.vsix
+      - run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath md2arch.vsix --skip-duplicate
