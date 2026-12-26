@@ -2,7 +2,7 @@ import { bestVoice, canGoOn, inOrder } from "@/domain/present/voice";
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "@/data/templates";
 import { parse } from "@/domain/dsl/parse";
-import { introOf, momentsOf, numbered, remarksIn } from "@/domain/present/moments";
+import { introOf, linesOf, momentsOf, numbered, remarksIn } from "@/domain/present/moments";
 
 const HEAD = 'diagram architecture\nweb "Web app | small"\napi "API"\ndb "Database"\nqueue "Queue"\n';
 
@@ -36,6 +36,7 @@ describe("presenting", () => {
     expect(introOf("Orders", 2, around)).toEqual({ text: "How an order is paid.", say: "Orders. How an order is paid." });
     expect(introOf("Orders", 2, "@summarize Short.\n@audio Hello.")).toEqual({ text: "Short.", say: "Orders. Hello." });
     expect(introOf("Orders", 1)).toEqual({ text: "", say: "Orders. 1 step." });
+    expect(linesOf("Orders", text, around)).toEqual(["Orders. How an order is paid.", ...m.map((x) => x.say)]);
     const { rest } = remarksIn(around);
     expect(rest).toContain("> **Summary:** How an **order** is paid.");
     expect(rest).toContain("> **Note · step 2:** Kept for good.");

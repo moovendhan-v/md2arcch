@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { linesOf } from "@/domain/present/moments";
 import { bestVoice, inOrder } from "@/domain/present/voice";
-import { naturalOf, naturals } from "./natural";
+import { naturalOf, presenting } from "./natural";
 
 /** `off`, the voice of the device, or one of the natural voices. */
 export type Voice = "off" | "device" | NaturalVoice;
@@ -31,6 +32,13 @@ function sayWithDevice(text: string, done: () => void): () => void {
 /** Rather a wait here and there than one longer than this before anything is said. */
 const PATIENCE = 30_000;
 
+/** How many lines are made, and about how long the others take. */
+interface Progress {
+  made: number;
+  of: number;
+  seconds: number | null;
+}
+
 interface Speech {
   voice: Voice;
   at: number;
@@ -45,8 +53,9 @@ interface Speech {
 export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   /** How much of the voice is here, in percent; null when it is, or is not needed. */
   const [loading, setLoading] = useState<number | null>(null);
-  /** How many lines are made, while that takes long enough to say so. */
-  const [preparing, setPreparing] = useState<{ made: number; of: number } | null>(null);
+  /** It cannot speak yet, and that takes long enough to say so. */
+  const [waiting, setWaiting] = useState(false);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [problem, setProblem] = useState(false);
   const done = useEffectEvent(onDone);
   // What cannot be loaded is not asked for again until the voice is chosen anew.
@@ -65,10 +74,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
     if (playing) begun.current = true;
   });
 
-  useEffect(() => {
-    const leave = naturals.map((n) => n.use());
-    return () => leave.forEach((go) => go());
-  }, []);
+  useEffect(() => presenting(), []);
   useEffect(() => naturalOf(voice).again(), [voice]);
 
   useEffect(() => {
@@ -92,7 +98,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
       }
       const url = natural.sound(text, voice);
       if (!url || mustWait(since)) {
-        if (Date.now() - since > 400) setPreparing({ made: lines.filter((l) => natural.sound(l, voice)).length, of: lines.length });
+        if (Date.now() - since > 400) setWaiting(true);
         return;
       }
       leave();
@@ -108,7 +114,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
       unwatch();
       clearInterval(again);
       setLoading(null);
-      setPreparing(null);
+      setWaiting(false);
     };
     void natural.want(inOrder(lines, at), voice);
     return () => {
@@ -118,5 +124,32 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
     };
   }, [voice, at, lines, problem]);
 
-  return { loading, preparing, problem };
+  useEffect(() => {
+    if (!isNatural(voice) || problem) return;
+    const natural = naturalOf(voice);
+    const look = setInterval(() => {
+      const made = lines.filter((l) => natural.sound(l, voice)).length;
+      const ms = natural.left(lines, voice);
+      const now = made === lines.length ? null : { made, of: lines.length, seconds: ms === null ? null : Math.max(5, Math.ceil(ms / 5000) * 5) };
+      setProgress((old) => (old?.made === now?.made && old?.seconds === now?.seconds && old?.of === now?.of ? old : now));
+    }, 500);
+    return () => {
+      clearInterval(look);
+      setProgress(null);
+    };
+  }, [voice, lines, problem]);
+
+  return { loading, waiting: waiting || loading !== null, progress, problem };
+}
+
+/** Gets the voice for all of these diagrams ready, before anyone presents them. Only for a voice that was chosen before. */
+export function useAhead(pages: { name: string; source: string; before: string; after: string }[], voice: Voice) {
+  const lines = useMemo(() => pages.flatMap((p) => linesOf(p.name, p.source, `${p.before}\n${p.after}`)), [pages]);
+  useEffect(() => {
+    const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!isNatural(voice) || !hasNatural() || saving) return;
+    const natural = naturalOf(voice);
+    void natural.ahead(lines, voice);
+    return () => void natural.ahead([], voice);
+  }, [lines, voice]);
 }

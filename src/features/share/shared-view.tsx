@@ -15,6 +15,7 @@ import { parseBook } from "@/domain/workspace/markdown";
 import { Paper } from "@/features/document/paper";
 import { PageRow } from "@/features/present/page-row";
 import { Stage } from "@/features/present/stage";
+import { useAhead } from "@/features/present/use-speech";
 import { cleanSvg } from "@/lib/import-icon";
 import { useDocuments } from "@/stores/documents";
 import { useIcons } from "@/stores/icons";
@@ -100,6 +101,7 @@ function Shown({ shared }: { shared: Shared }) {
     const book = parseBook(shared.md);
     return { space: { id: "shared", name: shared.name, head: book.head }, pages: book.pages.map((p, i) => ({ ...p, id: String(i), space: "shared" })) };
   }, [shared]);
+  useAhead(pages, useUi((s) => s.speaker));
   const [at, setAt] = useState(() => Math.max(0, Math.min(pages.length - 1, shared.page ?? 0)));
   const [view, setView] = useState(pages.length ? shared.view : "document");
   useEffect(() => { document.title = `${shared.name} · md2arch`; }, [shared.name]);

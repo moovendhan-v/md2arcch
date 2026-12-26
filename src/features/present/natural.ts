@@ -20,6 +20,8 @@ interface Hand {
 const STORE = "md2arch-voice-1";
 const KEPT = 200;
 const IDLE = 120_000;
+/** Whoever holds it may use the computer for voices: one page of all that are open, and a presentation before the others. */
+const LOCK = "md2arch-voice";
 const keyOf = (text: string, voice: string) => `${voice} ${text}`;
 
 /** Where the sound of a line is kept. The address holds a fingerprint of the text, not the text. */
@@ -60,6 +62,11 @@ class Natural {
     private most: () => number,
   ) {}
   private wanted: Line[] = [];
+  /** What nobody presents yet. */
+  private later: Line[] = [];
+  /** Gives the lock back. */
+  private release?: () => void;
+  private asking = false;
   private sounds = new Map<string, string>();
   private bad = new Set<string>();
   private listeners = new Set<() => void>();
@@ -87,13 +94,21 @@ class Natural {
     clearTimeout(this.idle);
     return () => {
       this.wanted = [];
-      if (--this.users === 0) this.idle = setTimeout(() => this.stop(), IDLE);
+      if (--this.users === 0) this.rest();
+      this.pump();
     };
   }
 
   sound = (text: string, voice: string) => this.sounds.get(keyOf(text, voice));
   isBad = (text: string, voice: string) => this.bad.has(keyOf(text, voice));
   canGoOn = (texts: string[], voice: string) => canGoOn(texts.map((text) => ({ text, made: !!this.sound(text, voice) })), this.pace, Math.max(1, this.hands.length));
+
+  /** How long it takes until all of these are made, in milliseconds; null while that is unknown. */
+  left(texts: string[], voice: string): number | null {
+    if (this.pace === null) return null;
+    const letters = texts.reduce((sum, text) => sum + (this.sound(text, voice) ? 0 : text.length), 0);
+    return (letters * this.pace) / Math.max(1, this.hands.length);
+  }
 
   /** Try again after a failure. */
   again() {
@@ -102,9 +117,21 @@ class Natural {
   }
 
   /** Make these, the first one first. What was asked for before and is not begun is forgotten. */
-  async want(texts: string[], voice: string) {
+  want = (texts: string[], voice: string) => this.ask("wanted", texts, voice);
+  /** Make these when there is nothing else to do, for whoever presents them later. */
+  ahead = (texts: string[], voice: string) => this.ask("later", texts, voice);
+
+  private async ask(list: "wanted" | "later", texts: string[], voice: string) {
     const lines = [...new Set(texts)].map((text) => ({ key: keyOf(text, voice), text, voice }));
-    this.wanted = lines;
+    this[list] = lines;
+    await this.recall(lines);
+    if (this[list] !== lines) return;
+    this.tell();
+    this.pump();
+  }
+
+  /** What was made before, here or by another page. */
+  private async recall(lines: Line[]) {
     await Promise.all(
       lines.map(async ({ key }) => {
         if (this.sounds.has(key)) return;
@@ -112,16 +139,20 @@ class Natural {
         if (sound && !this.sounds.has(key)) this.sounds.set(key, URL.createObjectURL(sound));
       }),
     );
-    if (this.wanted !== lines) return;
-    this.tell();
-    this.pump();
   }
 
   private pump() {
-    if (this.broken) return;
-    const making = new Set(this.hands.map((h) => h.line?.key));
-    const open = this.wanted.filter(({ key }) => !this.sounds.has(key) && !this.bad.has(key) && !making.has(key));
-    const most = this.most();
+    const making = new Set(this.hands.flatMap((h) => h.line?.key ?? []));
+    const open = this.broken ? [] : [...this.wanted, ...this.later].filter(({ key }) => !this.sounds.has(key) && !this.bad.has(key) && !making.has(key));
+    if (!open.length) {
+      if (making.size) return;
+      this.release?.();
+      if (!this.users && this.hands.length) this.rest();
+      return;
+    }
+    if (!this.users && !this.release) return this.line();
+    // Someone reads the page meanwhile, so it takes no more than it needs.
+    const most = this.users ? this.most() : 1;
     while (open.length) {
       let hand = this.hands.find((h) => !h.line);
       if (!hand) {
@@ -182,11 +213,43 @@ class Natural {
     return hand;
   }
 
-  private stop() {
+  /** Waits for its turn to make what is for later. */
+  private line() {
+    if (this.asking || !navigator.locks) return;
+    this.asking = true;
+    navigator.locks
+      .request(LOCK, async () => {
+        // The one before may have made the same.
+        await this.recall(this.later);
+        await new Promise<void>((done) => {
+          this.release = done;
+          this.pump();
+        });
+      })
+      // A presentation took it.
+      .catch(() => !this.users && this.dismiss())
+      .finally(() => {
+        this.asking = false;
+        this.release = undefined;
+        this.pump();
+      });
+  }
+
+  /** Nothing to do. The model leaves the memory if that stays so. */
+  private rest() {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => (this.hands.some((h) => h.line) ? this.rest() : this.stop()), IDLE);
+  }
+
+  private dismiss() {
     for (const { worker } of this.hands) worker.terminate();
     this.hands = [];
-    this.wanted = [];
     this.loading = null;
+  }
+
+  private stop() {
+    this.dismiss();
+    this.wanted = [];
     for (const url of this.sounds.values()) URL.revokeObjectURL(url);
     this.sounds.clear();
   }
@@ -198,4 +261,16 @@ const kokoro = new Natural("/voice/worker.js", handsHere);
 const kitten = new Natural("/voice/quick.js", () => 1);
 /** The voices of Kokoro have an underscore in their name. */
 export const naturalOf = (voice: string) => (voice.includes("_") ? kokoro : kitten);
-export const naturals = [kitten, kokoro];
+const naturals = [kitten, kokoro];
+
+/** Someone presents here, so other pages make no voices meanwhile. */
+export function presenting() {
+  const leave = naturals.map((n) => n.use());
+  let done = () => {};
+  const over = new Promise<void>((go) => (done = go));
+  navigator.locks?.request(LOCK, { steal: true }, () => over).catch(() => {});
+  return () => {
+    leave.forEach((go) => go());
+    done();
+  };
+}

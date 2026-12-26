@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/button";
 import type { Palette } from "@/domain/render/palette";
 import type { Doc } from "@/stores/documents";
 import { PageRow } from "./page-row";
+import { useUi } from "@/stores/ui";
 import { Stage } from "./stage";
+import { useAhead } from "./use-speech";
 
 /** The pages of a workspace over the whole window, to show them to others. */
 export function Present({ name, pages, start, palette, onClose }: { name: string; pages: Doc[]; start: string; palette: Palette; onClose(page: Doc): void }) {
   const [at, setAt] = useState(() => Math.max(0, pages.findIndex((p) => p.id === start)));
   const page = pages[at];
+  useAhead(pages, useUi((s) => s.speaker));
   return (
     <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose(page)}>
       <DialogPrimitive.Portal>

@@ -125,3 +125,9 @@ export function momentsOf(source: string, around = ""): Moment[] {
     return { edges, title, text, say: of("audio") || (note ?? (labels ? `${aloud}: ${labels.replaceAll(" · ", ", ")}` : aloud)) };
   });
 }
+
+/** All that is said for a diagram: the introduction, then each step. */
+export function linesOf(name: string, source: string, notes = ""): string[] {
+  const moments = momentsOf(source, notes);
+  return [introOf(name, moments.length, notes).say, ...moments.map((m) => m.say)];
+}

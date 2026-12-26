@@ -8,6 +8,7 @@ import { parseBook } from "@/domain/workspace/markdown";
 import { Drawing } from "@/features/document/paper";
 import { PageRow } from "@/features/present/page-row";
 import { Stage } from "@/features/present/stage";
+import { useAhead } from "@/features/present/use-speech";
 import { useUi } from "@/stores/ui";
 
 /**
@@ -36,9 +37,15 @@ export function Embed() {
       document.documentElement.classList.toggle("dark", !!dark);
       setShow({ md, mode: mode === "present" || mode === "live" ? mode : "view", dark: !!dark });
     };
+    // The voice is chosen in the presenter, which Md2Magic opens in a frame of its own.
+    const changed = (e: StorageEvent) => e.key === useUi.persist.getOptions().name && void useUi.persist.rehydrate();
     window.addEventListener("message", hear);
+    window.addEventListener("storage", changed);
     tell("ready");
-    return () => window.removeEventListener("message", hear);
+    return () => {
+      window.removeEventListener("message", hear);
+      window.removeEventListener("storage", changed);
+    };
   }, []);
 
   const full = !!show && show.mode !== "view";
@@ -62,6 +69,8 @@ export function Embed() {
   }, [full]);
 
   const pages = useMemo(() => (show ? parseBook(show.md).pages : []), [show]);
+  const voice = useUi((s) => s.speaker);
+  useAhead(pages, voice);
   if (!show) return null;
   const palette = PALETTES[show.dark ? "dark" : "light"];
   const page = pages[Math.min(at, pages.length - 1)];
