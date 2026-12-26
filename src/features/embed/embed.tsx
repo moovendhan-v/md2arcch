@@ -13,7 +13,8 @@ import { useUi } from "@/stores/ui";
 /**
  * Diagrams inside another page, such as Md2Magic's. That page sends the Markdown with
  * `{ type: "md2magic:show", md, mode: "view" | "present" | "live", dark }` once it has heard `md2magic:ready`, and hears
- * `{ type: "md2magic:size", height }` and `md2magic:close`. Nothing here reads an account or a repository.
+ * `{ type: "md2magic:size", height }`, `md2magic:shown` when the presenter is on the screen,
+ * and `md2magic:close`. Nothing here reads an account or a repository.
  */
 interface Show {
   md: string;
@@ -52,7 +53,12 @@ export function Embed() {
     if (!full) return;
     const close = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && tell("close");
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    // The frame after the next one: by then this one is painted.
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => tell("shown"))));
+    return () => {
+      window.removeEventListener("keydown", close);
+      cancelAnimationFrame(frame);
+    };
   }, [full]);
 
   const pages = useMemo(() => (show ? parseBook(show.md).pages : []), [show]);
