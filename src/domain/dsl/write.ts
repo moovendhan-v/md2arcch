@@ -1,4 +1,4 @@
-import { fullLabel } from "./parse";
+import { fullLabel, writeMove } from "./parse";
 import type { Diagram, DiagramGroup, DiagramNode } from "./types";
 
 const clean = (s: string) => s.replace(/["\n\r{}[\]]/g, " ").trim();
@@ -16,7 +16,7 @@ export function write(d: Diagram): string {
   out.push(`direction ${d.direction}`, "");
 
   const declare = (n: DiagramGroup & { shape?: string; note?: string }) => {
-    const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`].filter(Boolean).join(", ");
+    const attrs = [n.icon && `icon: ${n.icon}`, n.shape && n.shape !== "box" && `shape: ${n.shape}`, n.color && `color: ${n.color}`, n.move && `move: ${writeMove(n.move)}`].filter(Boolean).join(", ");
     return `${n.id} "${clean(fullLabel(n))}"${attrs ? ` [${attrs}]` : ""}`;
   };
   const node = (n: DiagramNode, pad: string) => {

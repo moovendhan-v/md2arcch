@@ -5,6 +5,7 @@ import { FileText, Search, Sparkles } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState } from "react";
 import { DiagramScene } from "@/components/diagram/diagram-scene";
+import { viewBox } from "@/domain/layout/types";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TEMPLATE_GROUPS, TEMPLATES, type Template } from "@/data/templates";
@@ -26,7 +27,7 @@ function Thumbnail({ source }: { source: string }) {
   return (
     <span aria-hidden className="flex h-40 items-center justify-center border-b p-2" style={{ background: palette.background }}>
       {scene ? (
-        <svg className="size-full animate-in fade-in-0" viewBox={`0 0 ${scene.width} ${scene.height}`}>
+        <svg className="size-full animate-in fade-in-0" viewBox={viewBox(scene)}>
           <DiagramScene scene={{ ...scene, title: undefined }} palette={palette} />
         </svg>
       ) : (

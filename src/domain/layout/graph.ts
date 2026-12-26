@@ -78,7 +78,7 @@ export async function layoutGraph(d: Diagram): Promise<Scene> {
 
   const out = await (await engine()).layout(root);
 
-  const scene: Scene = { width: out.width ?? 0, height: out.height ?? 0, nodes: [], groups: [], edges: [], lifelines: [] };
+  const scene: Scene = { x: 0, y: 0, width: out.width ?? 0, height: out.height ?? 0, nodes: [], groups: [], edges: [], lifelines: [] };
   const origin = new Map<string, Point>([["__root", { x: 0, y: 0 }]]);
   const walk = (parent: ElkNode, at: Point) => {
     for (const c of parent.children ?? []) {

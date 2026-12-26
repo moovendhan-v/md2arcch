@@ -45,7 +45,7 @@ export function useView(scene: Scene) {
   const fit = useCallback(
     (animate = true) => {
       const el = svg.current;
-      const { width, height } = target.current;
+      const { x, y, width, height } = target.current;
       if (!el?.clientWidth || !width) return;
       moved.current = false;
       // Room above for the Add button and proposals, and below for the toolbar.
@@ -53,7 +53,7 @@ export function useView(scene: Scene) {
       const w = el.clientWidth;
       const h = el.clientHeight - 60 - top;
       const z = clamp(Math.min(1.25, (w - 16) / width, h / height));
-      glide({ z, x: (w - width * z) / 2, y: top + (h - height * z) / 2 }, animate);
+      glide({ z, x: (w - width * z) / 2 - x * z, y: top + (h - height * z) / 2 - y * z }, animate);
     },
     [glide],
   );
@@ -109,6 +109,12 @@ export function useView(scene: Scene) {
     [glide],
   );
 
+  /** Stay where it is, also when the drawing changes its size. */
+  const hold = useCallback(() => {
+    cancelAnimationFrame(frame.current);
+    moved.current = true;
+  }, []);
+
   useEffect(() => {
     const first = target.current === scene;
     target.current = scene;
@@ -134,5 +140,5 @@ export function useView(scene: Scene) {
     };
   }, [fit, zoom]);
 
-  return { svg, view, fit, focus, pan, zoom, reveal };
+  return { svg, view, fit, focus, pan, zoom, reveal, hold };
 }

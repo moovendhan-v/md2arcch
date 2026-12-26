@@ -14,6 +14,9 @@ export interface SceneNode extends DiagramNode, Box {
 }
 
 export interface Scene {
+  /** The top left corner. Not 0 once something was moved by hand past it, so that the rest can stay where it is. */
+  x: number;
+  y: number;
   width: number;
   height: number;
   nodes: SceneNode[];
@@ -23,3 +26,5 @@ export interface Scene {
   /** Sequence diagrams: vertical line under each participant. */
   lifelines: { x: number; y1: number; y2: number }[];
 }
+
+export const viewBox = (s: Scene) => `${s.x} ${s.y} ${s.width} ${s.height}`;

@@ -39,15 +39,19 @@ URL to `<worker URL>/api/auth/github/callback`.
 - **Canvas, Split and Code:** one diagram at a time, with the code on the left. Drag the divider to resize; double-click it to reset.
 - **Workspaces and pages:** a workspace is one Markdown file in one of your repositories, and holds as many pages as
   you like. The menu button lists them by repository. The name at the top switches between pages.
-- **Steps:** numbers such as 1, 2, 3a and 3b on the connections show what happens next. The numbers button in the
-  toolbar adds them, renumbers, or goes through the diagram one step at a time. Click a connection to change its number.
+- **Steps:** numbers such as 1, 2, 3a and 3b on the connections show what happens next. The numbers button
+  below the canvas adds them, renumbers, or goes through the diagram one step at a time. Click a connection to change its number.
 - **Start from a sample:** the gallery has reference architectures for AWS, Azure, Google Cloud and Kubernetes,
   and workflows such as release approval, ticket routing and payment retries.
 - **Add:** components from AWS, Azure, Google Cloud, Kubernetes and other tools, or your own. Search by name or nickname ("alb", "queue"). Click to add, or drag onto a boundary to put it
   inside, onto a node to connect it, or onto a connection to insert it.
 - **My icons:** add SVG, PNG or WebP files and use them like any service. They are written `icon: custom:name`,
   stay in your browser, and go to `.md2arch/icons/` when you save a diagram that uses them.
-- **Tools:** at the left edge: add, select (V), move the view (H), boundary (B), connect (C) and text (T).
+- **Toolbar:** above the canvas: Add, Box (B), Arrow (C), Text (T) and the services used most, to click or drag.
+  **All icons** opens the whole library beside the canvas.
+- **Move:** drag a service or a box anywhere and it stays there; its connections find a new way. The text remembers it
+  as `[move: +10-4]`, in steps from where it would go by itself. Shift and the arrow keys move what is selected a little.
+  The wand puts everything back.
 - **Small text and colours:** `"AWS Lambda | Create order"` puts the second part under the name, and
   `a -> b : SQL [color: #16a34a]` colours a connection.
 - **Replace an icon:** select a service, press **Replace icon** in the Icons panel and click the new one.

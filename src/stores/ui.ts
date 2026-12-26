@@ -37,7 +37,7 @@ export const useUi = create<Ui>()(
       view: "diagram",
       writing: "components",
       split: 34,
-      panel: "library",
+      panel: null,
       provider: "aws",
       repos: [],
       welcomed: false,
@@ -48,6 +48,6 @@ export const useUi = create<Ui>()(
       hideTips: () => set({ tipsSeen: true }),
       set,
     }),
-    { name: "md2arch.ui", version: 3, migrate: (old) => ({ ...(old as Ui), panel: "library" }), skipHydration: true },
+    { name: "md2arch.ui", version: 4, migrate: (old) => ({ ...(old as Ui), panel: null }), skipHydration: true },
   ),
 );

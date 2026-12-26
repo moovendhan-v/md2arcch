@@ -37,6 +37,8 @@ export function layoutSequence(d: Diagram): Scene {
 
   const right = Math.max(x - gap, ...edges.map((e) => (e.labelAt ? e.labelAt.x + edgeLabel(e).width / 2 : 0)));
   return {
+    x: 0,
+    y: 0,
     width: right + PAD,
     height: bottom + PAD,
     nodes,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plug, Plus, Search, Sparkles, Sun } from "lucide-react";
+import { CircleHelp, Download, FolderGit2, GitCommitHorizontal, LogOut, Menu, Moon, MoreVertical, Plug, Plus, Search, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -21,6 +21,7 @@ interface Props {
   /** Proposals that wait for the user; null while agents are off. */
   waiting: number | null;
   onTheme(): void;
+  onHelp(): void;
   onExport(format: ExportFormat): void;
 }
 
@@ -33,7 +34,7 @@ export const EXPORTS: [ExportFormat, string][] = [
   ["source", "Download workspace (.md)"],
 ];
 
-export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onExport }: Props) {
+export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onCommit, onAgents, waiting, onTheme, onHelp, onExport }: Props) {
   const { resolvedTheme } = useTheme();
   const client = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: api.me });
@@ -43,6 +44,8 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
   return (
     <header className="flex flex-wrap items-center gap-2 border-b bg-background px-2 py-2 sm:px-3 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      {/* Md2Magic puts its app switcher here. */}
+      <span data-md2magic-slot="" className="flex shrink-0 items-center empty:hidden" />
       <strong className="flex items-center gap-2 pr-1 text-base max-sm:hidden">
         <svg viewBox="0 0 24 24" className="size-6" aria-hidden>
           <rect width="24" height="24" rx="7" className="fill-primary" />
@@ -91,6 +94,7 @@ export function Header({ onMenu, onSearch, onNew, onPage, onAnalyze, onOpen, onC
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onTheme}>{resolvedTheme === "dark" ? <Sun /> : <Moon />} Toggle theme</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onHelp}><CircleHelp /> Syntax and shortcuts</DropdownMenuItem>
             {user && <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out {user.login}</DropdownMenuItem>}
             {!user && me.data?.configured && (
               <DropdownMenuItem asChild><a href="/api/auth/github/login">Sign in with GitHub</a></DropdownMenuItem>

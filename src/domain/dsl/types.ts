@@ -10,6 +10,9 @@ export interface Field {
   flags: string[];
 }
 
+/** How far something was moved by hand from where it would be, in steps of 8: right and down. */
+export type Move = [x: number, y: number];
+
 export interface DiagramNode {
   id: string;
   label: string;
@@ -22,6 +25,7 @@ export interface DiagramNode {
   line?: number;
   /** Id of the containing group. */
   parent?: string;
+  move?: Move;
   /** ERD columns; only entities have them. */
   fields?: Field[];
 }
@@ -33,6 +37,7 @@ export interface DiagramGroup {
   line?: number;
   color?: string;
   parent?: string;
+  move?: Move;
 }
 
 export interface DiagramEdge {
