@@ -230,7 +230,7 @@ function Meter({ part: p, state: s, colors, onChange }: { part: Part; state: Par
   const queue = p.role === "queue";
   const known = Number.isFinite(p.handles);
   const field = (label: string, value: number, least: number, most: number, set: (n: number) => void) => (
-    <input type="number" aria-label={`${p.label}: ${label}`} min={least} max={most} value={value} onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= least && n <= most) set(n); }} className="h-6 w-13 rounded-md border bg-background px-1.5 text-xs text-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+    <input type="number" aria-label={`${p.label}: ${label}`} min={least} max={most} value={value} onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= least && n <= most) set(n); }} className="h-6 w-13 rounded-md border bg-background px-1.5 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none text-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring" />
   );
   return (
     <li className="rounded-lg border bg-background p-2.5 text-xs text-muted-foreground">

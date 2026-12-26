@@ -173,6 +173,19 @@ export const newWorld = (plan: Plan): World => ({
 const round = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString("en-US");
 const count = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
 
+/** What one queue gets of a reader that has others too: who asks for little gets it all, and the rest is split evenly. */
+function shareOf(takes: number, mine: number, others: number[]) {
+  let left = takes;
+  let n = others.length + 1;
+  for (const asks of [mine, ...others].sort((a, b) => a - b)) {
+    if (asks > left / n) break;
+    left -= asks;
+    n--;
+  }
+  const even = n ? left / n : Infinity;
+  return Math.max(n ? even : 0, takes - others.reduce((sum, asks) => sum + Math.min(asks, even), 0));
+}
+
 /** What happens in the next `dt` seconds when `rate` requests are sent each second. */
 export function advance(plan: Plan, was: World, rate: number, dt: number): World {
   const time = was.time + dt;
@@ -208,7 +221,11 @@ export function advance(plan: Plan, was: World, rate: number, dt: number): World
       const readers = ways.filter((w) => !w.back);
       const can = readers.map((w) => {
         const r = plan.parts.find((x) => x.id === w.to)!;
-        return Math.min(r.limit, was.parts[w.to].copies * r.handles);
+        const takes = Math.min(r.limit, was.parts[w.to].copies * r.handles);
+        const others = plan.ways.filter((o) => o.to === w.to && o.from !== p.id && !o.back && plan.parts.find((x) => x.id === o.from)?.role === "queue");
+        if (!others.length || takes === Infinity) return takes;
+        const asked = others.map((o) => was.parts[o.from].in + was.parts[o.from].waiting / dt);
+        return Math.max(0, Math.min(shareOf(takes, s.in + s.waiting / dt, asked), takes - (arriving.get(w.to) ?? 0)));
       });
       // Nobody reads it in the drawing: it is only passed.
       const all = readers.length ? can.reduce((a, b) => a + b, 0) : Infinity;
