@@ -28,10 +28,14 @@ interface Ui {
   tipsSeen: boolean;
   /** Who reads the steps aloud while presenting. */
   speaker: Voice;
+  /** The diagram comes closer to where a step happens. */
+  follow: boolean;
+  /** Where the steps are listed while presenting. Null until someone chose: beside the diagram where there is room. */
+  steps: "right" | "bottom" | "off" | null;
   setView(view: View): void;
   setSplit(split: number): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "speaker">>): void;
+  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "speaker" | "follow" | "steps">>): void;
 }
 
 export const useUi = create<Ui>()(
@@ -46,6 +50,8 @@ export const useUi = create<Ui>()(
       welcomed: false,
       tipsSeen: false,
       speaker: "off",
+      follow: true,
+      steps: null,
       // Whoever asks for the code gets the code; beside the diagram it stays as it was.
       setView: (view) => set(view === "code" ? { view, writing: "code" } : { view }),
       setSplit: (split) => set({ split: Math.min(70, Math.max(20, split)) }),

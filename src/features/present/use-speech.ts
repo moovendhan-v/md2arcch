@@ -49,11 +49,13 @@ interface Speech {
   lines: string[];
   /** It goes on by itself, so it begins once it can do so without waiting between the steps. */
   playing: boolean;
+  /** Another number says the same step again. */
+  turn?: number;
   onDone(at: number): void;
 }
 
 /** Says the line of this step, again whenever `at` changes, and gets all others ready meanwhile. */
-export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
+export function useSpeech({ voice, at, lines, playing, turn = 0, onDone }: Speech) {
   /** How much of the voice is here, in percent; null when it is, or is not needed. */
   const [loading, setLoading] = useState<number | null>(null);
   /** It cannot speak yet, and that takes long enough to say so. */
@@ -125,7 +127,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
       audio.onended = null;
       audio.pause();
     };
-  }, [voice, at, lines, problem]);
+  }, [voice, at, lines, problem, turn]);
 
   useEffect(() => {
     if (!isNatural(voice) || problem) return;
