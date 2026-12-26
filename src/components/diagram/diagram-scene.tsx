@@ -89,7 +89,7 @@ function Node({ n, p }: { n: SceneNode; p: Palette }) {
 }
 
 /** The number of the step in a circle, and the label after it. */
-function EdgeText({ index, e, at, p }: { index: number; e: Scene["edges"][number]; at: Point; p: Palette }) {
+export function EdgeText({ index, e, at, p }: { index: number; e: Scene["edges"][number]; at: Point; p: Palette }) {
   const { width, badge } = edgeLabel(e);
   const left = at.x - width / 2;
   return (

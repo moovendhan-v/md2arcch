@@ -25,10 +25,12 @@ interface Ui {
   welcomed: boolean;
   /** The canvas tips were read. */
   tipsSeen: boolean;
+  /** Read each step aloud while presenting. */
+  voice: boolean;
   setView(view: View): void;
   setSplit(split: number): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos">>): void;
+  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "voice">>): void;
 }
 
 export const useUi = create<Ui>()(
@@ -42,6 +44,7 @@ export const useUi = create<Ui>()(
       repos: [],
       welcomed: false,
       tipsSeen: false,
+      voice: false,
       // Whoever asks for the code gets the code; beside the diagram it stays as it was.
       setView: (view) => set(view === "code" ? { view, writing: "code" } : { view }),
       setSplit: (split) => set({ split: Math.min(70, Math.max(20, split)) }),
