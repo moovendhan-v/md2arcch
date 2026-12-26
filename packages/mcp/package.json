@@ -1,6 +1,7 @@
 {
   "name": "md2arch-mcp",
   "version": "0.1.1",
+  "license": "MIT",
   "description": "Let Codex, Claude Code and other agents read and edit your md2arch diagrams, over MCP or UTCP. Runs on your computer.",
   "keywords": ["mcp", "utcp", "architecture", "diagram", "aws", "azure", "gcp", "kubernetes"],
   "homepage": "https://md2arch.cybertechmind.com",

@@ -209,3 +209,8 @@ Put a step in front of a connection to number it: `1. user -> web`, then `2a. we
 
 Both read at most 60 files. Terraform variables and locals are not evaluated, and Helm templates are
 skipped. Signed out, GitHub allows 60 requests an hour, so sign in for larger repositories.
+
+## Licence
+
+[MIT](LICENSE). The cloud icons are explained in [docs/ICONS.md](docs/ICONS.md), and the voice library in [its own licence](public/voice/LICENSE). Names, logos and icons of other companies belong to them, and their own terms apply.
+[How to contribute](CONTRIBUTING.md) and [how to report a security problem](SECURITY.md).
