@@ -16,7 +16,7 @@ const answer = (more: object) => window.parent.postMessage({ type: "md2magic:mad
 function look() {
   if (!lines.length) return;
   const natural = naturalOf(lines[0].voice);
-  answer({ loading: natural.loading, broken: natural.broken });
+  answer({ loading: natural.loading, broken: natural.broken, speed: natural.speed });
   for (const line of lines) {
     const key = keyOf(line);
     if (sent.has(key)) continue;
@@ -35,7 +35,8 @@ function look() {
 /**
  * Makes voices for the page around this frame. `{ type: "md2magic:make", lines }` holds all it still needs, the first one
  * first and all in one voice. With `later`, it is made without hurry, for what may come. The answers are
- * `{ type: "md2magic:made", text, voice, audio }`, or `bad`, and `{ loading, broken }`.
+ * `{ type: "md2magic:made", text, voice, audio }`, or `bad`, and `{ loading, broken, speed }`,
+ * the last in milliseconds for a letter.
  */
 export function makeFor(data: { type?: unknown; lines?: unknown; later?: unknown }) {
   if (data?.type !== "md2magic:make") return false;

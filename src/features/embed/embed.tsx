@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PALETTES } from "@/domain/render/palette";
 import { parseBook } from "@/domain/workspace/markdown";
+import { tourLinesOf } from "@/domain/present/moments";
 import { Drawing } from "@/features/document/paper";
 import { PageRow } from "@/features/present/page-row";
 import { Stage } from "@/features/present/stage";
@@ -22,6 +23,7 @@ import { makeFor } from "./voices";
  * With `{ type: "md2magic:voice", voice, play?, brief? }` that page makes the voices: it hears `md2magic:say` with
  * `{ id, text, voice }`, and answers `{ type: "md2magic:said", id, audio }`. With `play`, the diagram is part of a tour:
  * it plays by itself, and says `md2magic:played` at the end. An empty frame makes voices for the page (voices.ts).
+ * `{ type: "md2magic:lines", id, md, brief }` asks what a tour would say, and is answered with `{ type: "md2magic:lines", id, lines }`.
  * Nothing here reads an account or a repository.
  */
 interface Show {
@@ -38,6 +40,10 @@ export function Embed() {
     void useUi.persist.rehydrate();
     const hear = (e: MessageEvent) => {
       if (e.source !== window.parent || hearHost(e.data) || makeFor(e.data)) return;
+      if (e.data?.type === "md2magic:lines" && typeof e.data.md === "string") {
+        const { id, md, brief } = e.data;
+        return tell("lines", { id, lines: parseBook(md).pages.flatMap((p) => tourLinesOf(p.name, p.source, `${p.before}\n${p.after}`, brief === true)).filter(Boolean) });
+      }
       if (e.data?.type !== "md2magic:show" || typeof e.data.md !== "string") return;
       const { md, mode, dark } = e.data;
       // Only here: it is not the theme someone chose for md2arch.

@@ -32,8 +32,8 @@ function sayWithDevice(text: string, done: () => void): () => void {
   };
 }
 
-/** Rather a wait here and there than one longer than this before anything is said. */
-const PATIENCE = 30_000;
+/** It begins once it can go on to the end. If that takes longer than this, rather with a wait here and there. */
+const PATIENCE = 300_000;
 
 /** How many lines are made, and about how long the others take. */
 interface Progress {
@@ -74,7 +74,8 @@ export function useSpeech({ voice, at, lines, playing, turn = 0, onDone }: Speec
   useEffect(() => {
     if (!playing) begun.current = false;
   }, [playing]);
-  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !naturalOf(voice).canGoOn(lines.slice(at).filter(Boolean), voice));
+  // On a tour, the page has seen to that for the whole file.
+  const mustWait = useEffectEvent((since: number) => useHost.getState().play === undefined && playing && !begun.current && Date.now() - since < PATIENCE && !naturalOf(voice).canGoOn(lines.slice(at).filter(Boolean), voice));
   const speaks = useEffectEvent(() => {
     if (playing) begun.current = true;
   });

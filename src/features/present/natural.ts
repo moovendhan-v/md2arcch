@@ -19,8 +19,10 @@ interface Hand {
 }
 
 const STORE = "md2arch-voice-1";
-const KEPT = 400;
+const KEPT = 1000;
 const IDLE = 120_000;
+/** A line that takes longer than this is not coming any more. */
+const HANGS = 60_000;
 /** Whoever holds it may use the computer for voices: one page of all that are open, and a presentation before the others. */
 const LOCK = "md2arch-voice";
 const keyOf = (text: string, voice: string) => `${voice} ${text}`;
@@ -104,6 +106,11 @@ class Natural {
   isBad = (text: string, voice: string) => this.bad.has(keyOf(text, voice));
   canGoOn = (texts: string[], voice: string) => canGoOn(texts.map((text) => ({ text, made: !!this.sound(text, voice) })), this.pace, Math.max(1, this.hands.length));
 
+  /** Milliseconds for a letter with all hands together; null while that is unknown. */
+  get speed() {
+    return this.pace === null ? null : this.pace / Math.max(1, this.hands.length);
+  }
+
   /** How long it takes until all of these are made, in milliseconds; null while that is unknown. */
   left(texts: string[], voice: string): number | null {
     if (this.pace === null) return null;
@@ -163,8 +170,23 @@ class Natural {
       const line = open.shift()!;
       hand.line = line;
       hand.since = performance.now();
+      this.guard(hand, line);
       hand.worker.postMessage({ id: ++this.last, text: line.text, voice: line.voice } satisfies ToWorker);
     }
+  }
+
+  /** Some browsers let a worker without memory stop without a word. Another one takes over. */
+  private guard(hand: Hand, line: Line) {
+    // What the page around a frame makes has its own order, and its own guard.
+    if (hand.worker instanceof HostHand) return;
+    let ticks = 0;
+    // Counted, since a computer that slept is no reason.
+    const watch = setInterval(() => {
+      if (hand.line !== line || !this.hands.includes(hand)) return clearInterval(watch);
+      if (!hand.ready || ++ticks * 5000 < HANGS) return;
+      clearInterval(watch);
+      (hand.worker as Worker).onerror?.(new ErrorEvent("error"));
+    }, 5000);
   }
 
   private hire(): Hand {

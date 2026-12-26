@@ -115,7 +115,7 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
   const aloud = voice !== "off";
   /** The step that was read to its end. */
   const [spoken, setSpoken] = useState(-1);
-  const { svg, view, fit, look, pan, zoom } = useView(scene, 28);
+  const { svg, view, fit, look, pan, zoom } = useView(scene, modes ? 60 : 28);
   const drag = useDrag(pan);
 
   const intro = useMemo(() => introOf(name, last, notes), [name, last, notes]);
@@ -242,7 +242,8 @@ function Steps({ name, source, notes, palette, onNext, onPrevious, scene, modes 
             </g>
           </g>
         </svg>
-        {modes}
+        {/* While it plays, nothing covers the diagram. */}
+        {modes && <div inert={playing} className={`transition-opacity duration-300 motion-reduce:transition-none ${playing ? "opacity-0" : ""}`}>{modes}</div>}
         <VoiceStatus {...{ loading, waiting, problem }} progress={tour && !waiting ? null : progress} />
         <ZoomBar z={view.z} zoom={zoom} fit={fit} follow={follow} onFollow={last > 0 ? (on) => set({ follow: on }) : undefined} />
       </div>
