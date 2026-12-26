@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+import type { Voice } from "@/features/present/use-speech";
 import type { Library } from "@/data/services";
 
 export type View = "document" | "code" | "split" | "diagram";
@@ -25,12 +26,12 @@ interface Ui {
   welcomed: boolean;
   /** The canvas tips were read. */
   tipsSeen: boolean;
-  /** Read each step aloud while presenting. */
-  voice: boolean;
+  /** Who reads the steps aloud while presenting. */
+  speaker: Voice;
   setView(view: View): void;
   setSplit(split: number): void;
   hideTips(): void;
-  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "voice">>): void;
+  set(change: Partial<Pick<Ui, "panel" | "writing" | "provider" | "welcomed" | "repos" | "speaker">>): void;
 }
 
 export const useUi = create<Ui>()(
@@ -44,7 +45,7 @@ export const useUi = create<Ui>()(
       repos: [],
       welcomed: false,
       tipsSeen: false,
-      voice: false,
+      speaker: "off",
       // Whoever asks for the code gets the code; beside the diagram it stays as it was.
       setView: (view) => set(view === "code" ? { view, writing: "code" } : { view }),
       setSplit: (split) => set({ split: Math.min(70, Math.max(20, split)) }),

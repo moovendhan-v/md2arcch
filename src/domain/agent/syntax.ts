@@ -26,6 +26,7 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
 - A node is \`id "Label" [icon: name, shape: box|pill|diamond|cylinder|text, color: #hex]\`. Everything but the id is optional.
 - An id starts with a letter and holds letters, digits, \`_\`, \`.\` and \`-\`. Labels cannot hold double quotes.
 - \`|\` in a label starts small text under the name: \`"Lambda | Create order"\`. Say what the service does here, in a few words.
+- For the live traffic in Present: \`handles: 50/s\` is what one copy takes, \`scale: 1-10\` the least and most copies, \`limit: 100/s\` what it lets in, \`sends: 200/s\` what a client sends, \`size: 0.25 vCPU 1 GB\` is shown. A percentage in the label of a connection is the part of the requests that take it. Only write numbers you were given or found.
 - \`shape: text\` is free text without a box: \`why "Data isolation | One database per tenant" [shape: text]\`. Each further \`|\` is a new line.
 - A group (account, VPC, subnet, namespace) is \`group id "Label" [icon, color] { ... }\`. Groups nest. Connections may end at a group.
 - \`->\` is a call, \`-->\` is dashed for asynchronous work, \`<->\` goes both ways. \`: text\` adds a label. \`[color: #16a34a]\` at the end colours the line, to tell kinds of traffic apart.

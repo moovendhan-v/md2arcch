@@ -29,7 +29,7 @@ describe("complete", () => {
     expect(labels("a [icon: post|")).toEqual(["postgres", "azure-postgresql"]);
     expect(labels("a [icon: lamb|")).toEqual(["aws-lambda"]);
     expect(labels("a [shape: |")).toContain("diamond");
-    expect(labels("a [icon: x, |")).toEqual(["icon", "shape", "color"]);
+    expect(labels("a [icon: x, |")).toEqual(["icon", "shape", "color", "handles", "scale", "limit", "sends", "size"]);
     expect(labels("a [color: |")).toEqual([]);
   });
 

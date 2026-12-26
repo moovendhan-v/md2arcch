@@ -1,0 +1,35 @@
+// Makes speech away from the page, so that arrows keep moving meanwhile.
+// In: { id, text, voice }. Out: { progress }, { failed }, { id, audio } or { id, error }.
+import { KokoroTTS } from "./kokoro-1.2.1.js";
+
+let model;
+const load = () =>
+  (model ??= KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
+    dtype: "q8",
+    device: "wasm",
+    // Several files come in side by side; the model is the one that takes time.
+    progress_callback: (p) => {
+      if (p.status === "progress" && p.file.endsWith(".onnx")) postMessage({ progress: Math.round(p.progress) });
+    },
+  }));
+
+/** One at a time, in the order they were asked for. */
+let queue = Promise.resolve();
+const why = (e) => (e instanceof Error ? e.message : String(e));
+self.onmessage = ({ data: { id, text, voice } }) => {
+  queue = queue.then(async () => {
+    let tts;
+    try {
+      tts = await load();
+    } catch (e) {
+      model = undefined;
+      return postMessage({ failed: why(e) });
+    }
+    try {
+      const audio = (await tts.generate(text, { voice })).toWav();
+      postMessage({ id, audio }, [audio]);
+    } catch (e) {
+      postMessage({ id, error: why(e) });
+    }
+  });
+};

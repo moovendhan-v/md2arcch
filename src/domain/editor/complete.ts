@@ -35,7 +35,7 @@ export function complete(source: string, caret: number, force = false): Completi
     const key = /(\w+)\s*:\s*(custom:)?$/.exec(head)?.[1];
     if (key === "icon") options = items("icon", ICON_NAMES);
     else if (key === "shape") options = items("shape", SHAPES);
-    else if (!key) options = items("attribute", ["icon", "shape", "color"], ": ");
+    else if (!key) options = items("attribute", ["icon", "shape", "color", "handles", "scale", "limit", "sends", "size"], ": ");
   } else if (/^\s*diagram\s+$/.test(head)) options = items("value", KINDS);
   else if (/^\s*direction\s+$/.test(head)) options = items("value", ["right", "down"]);
   else if (/(<->|-->|->)\s*$/.test(head) || /^\s*(\d{1,3}[a-z]?[.)]\s+)?$/.test(head)) {

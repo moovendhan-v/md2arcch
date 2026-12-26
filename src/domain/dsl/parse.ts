@@ -1,4 +1,4 @@
-import { ANCHORS, KINDS, SHAPES, type Anchor, type Diagram, type DiagramKind, type DiagramNode, type Direction, type Move, type ParseResult, type Problem, type Shape } from "./types";
+import { ANCHORS, KINDS, SHAPES, type Anchor, type Diagram, type DiagramKind, type DiagramNode, type Direction, type Move, type ParseResult, type Problem, type Shape, type Traffic } from "./types";
 
 const ID = String.raw`[A-Za-z_][\w.-]*?`;
 export const ARROWS = ["<->", "-->", "->"] as const;
@@ -78,6 +78,31 @@ export function readMove(text: string | undefined): Move | undefined {
   const m = /^([+-]\d{1,3})([+-]\d{1,3})$/.exec(text ?? "");
   return m ? [Number(m[1]), Number(m[2])] : undefined;
 }
+/** `50/s`, `3000/min` or `50`: a number for each second. */
+function readRate(text: string): number | undefined {
+  const m = /^(\d{1,9}(?:\.\d+)?)(k)?\s*(?:(?:requests?|req|messages?|msg)?\s*(?:\/|per)\s*(s|sec|second|min|minute|h|hour))?$/i.exec(text);
+  const n = m && (Number(m[1]) * (m[2] ? 1000 : 1)) / (/^m/i.test(m[3] ?? "") ? 60 : /^h/i.test(m[3] ?? "") ? 3600 : 1);
+  return n || undefined;
+}
+function readTraffic(attrs: Record<string, string>, report: (message: string) => void): { traffic?: Traffic } {
+  const traffic: Traffic = {};
+  for (const key of ["sends", "handles", "limit"] as const) {
+    if (attrs[key] === undefined) continue;
+    const rate = readRate(attrs[key]);
+    if (rate) traffic[key] = rate;
+    else report(`"${key}: ${attrs[key]}" is not a number of requests. Write it like ${key}: 50/s.`);
+  }
+  if (attrs.scale !== undefined) {
+    const m = /^(\d{1,4})(?:\s*(?:-|\.\.|to)\s*(\d{1,4}))?$/.exec(attrs.scale);
+    const [min, max] = [Number(m?.[1]), Number(m?.[2] ?? m?.[1])];
+    if (m && min >= 1 && max >= min && max <= 1000) traffic.scale = [min, max];
+    else report(`"scale: ${attrs.scale}" is not a number of copies. Write it like scale: 1-10.`);
+  }
+  if (attrs.size) traffic.size = attrs.size;
+  return Object.keys(traffic).length ? { traffic } : {};
+}
+export const writeTraffic = (t: Traffic = {}) =>
+  [t.sends && `sends: ${+t.sends.toFixed(3)}/s`, t.handles && `handles: ${+t.handles.toFixed(3)}/s`, t.scale && `scale: ${t.scale[0] === t.scale[1] ? t.scale[0] : t.scale.join("-")}`, t.limit && `limit: ${+t.limit.toFixed(3)}/s`, t.size && `size: ${t.size}`].filter(Boolean);
 const signed = (n: number) => (n < 0 ? String(n) : `+${n}`);
 export const writeMove = ([x, y]: Move) => signed(x) + signed(y);
 
@@ -196,7 +221,7 @@ export function parse(source: string): ParseResult {
     if (label !== undefined) Object.assign(n, { note: undefined }, splitLabel(label));
     n.icon = attrs.icon ?? n.icon;
     n.color = attrs.color ?? n.color;
-    Object.assign(n, moveOf(attrs, report));
+    Object.assign(n, moveOf(attrs, report), readTraffic(attrs, report));
     if ((SHAPES as readonly string[]).includes(attrs.shape)) n.shape = attrs.shape as Shape;
     n.parent = stack.at(-1) ?? n.parent;
   });
