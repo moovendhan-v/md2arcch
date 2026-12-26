@@ -2,7 +2,7 @@ import { bestVoice, canGoOn, inOrder } from "@/domain/present/voice";
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "@/data/templates";
 import { parse } from "@/domain/dsl/parse";
-import { introOf, linesOf, momentsOf, numbered, remarksIn } from "@/domain/present/moments";
+import { introOf, linesOf, momentsOf, tourLinesOf, numbered, remarksIn } from "@/domain/present/moments";
 
 const HEAD = 'diagram architecture\nweb "Web app | small"\napi "API"\ndb "Database"\nqueue "Queue"\n';
 
@@ -10,8 +10,8 @@ describe("presenting", () => {
   it("goes by the numbers on the connections", () => {
     const m = momentsOf(`${HEAD}2b. api -> queue : publish\n1. web -> api : GET /orders\n2a. api -> db : SQL`);
     expect(m).toEqual([
-      { edges: [1], title: "Web app → API", text: "GET /orders", say: "Web app to API: GET /orders" },
-      { edges: [2, 0], title: "API → Database, Queue", text: "SQL · publish", say: "API to Database, Queue: SQL, publish" },
+      { edges: [1], title: "Web app → API", text: "GET /orders", say: "Web app to API: GET /orders", told: false },
+      { edges: [2, 0], title: "API → Database, Queue", text: "SQL · publish", say: "API to Database, Queue: SQL, publish", told: false },
     ]);
   });
   it("finds an order where there are no numbers", () => {
@@ -80,4 +80,10 @@ describe("a voice that takes longer to make than to say", () => {
   it("makes what is said next before what is over", () => {
     expect(inOrder(["intro", "a", "b", "c"], 2)).toEqual(["b", "c", "a", "intro"]);
   });
+});
+
+it("a tour leaves the name out, and a brief one also the steps without words of their own", () => {
+  const text = "a -> b : Order\nb -> c";
+  expect(tourLinesOf("Orders", text, "@audio 2: It is stored.", true)).toEqual(["2 steps.", "", "It is stored."]);
+  expect(tourLinesOf("Orders", text, "@audio 2: It is stored.", false)).toEqual(["2 steps.", "a to b: Order", "It is stored."]);
 });

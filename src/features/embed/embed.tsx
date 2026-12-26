@@ -8,21 +8,27 @@ import { parseBook } from "@/domain/workspace/markdown";
 import { Drawing } from "@/features/document/paper";
 import { PageRow } from "@/features/present/page-row";
 import { Stage } from "@/features/present/stage";
-import { useAhead, useEarlyVoice } from "@/features/present/use-speech";
+import { useAhead, useEarlyVoice, type Voice } from "@/features/present/use-speech";
 import { useUi } from "@/stores/ui";
+import { hearHost, tell, useHost } from "./host";
+import { makeFor } from "./voices";
 
 /**
  * Diagrams inside another page, such as Md2Magic's. That page sends the Markdown with
  * `{ type: "md2magic:show", md, mode: "view" | "present" | "live", dark }` once it has heard `md2magic:ready`, and hears
  * `{ type: "md2magic:size", height }`, `md2magic:shown` when the presenter is on the screen,
- * and `md2magic:close`. Nothing here reads an account or a repository.
+ * and `md2magic:close`.
+ *
+ * With `{ type: "md2magic:voice", voice, play?, brief? }` that page makes the voices: it hears `md2magic:say` with
+ * `{ id, text, voice }`, and answers `{ type: "md2magic:said", id, audio }`. With `play`, the diagram is part of a tour:
+ * it plays by itself, and says `md2magic:played` at the end. An empty frame makes voices for the page (voices.ts).
+ * Nothing here reads an account or a repository.
  */
 interface Show {
   md: string;
   mode: "view" | "present" | "live";
   dark: boolean;
 }
-const tell = (type: string, more = {}) => window.parent.postMessage({ type: `md2magic:${type}`, ...more }, "*");
 
 export function Embed() {
   const [show, setShow] = useState<Show | null>(null);
@@ -31,7 +37,8 @@ export function Embed() {
   useEffect(() => {
     void useUi.persist.rehydrate();
     const hear = (e: MessageEvent) => {
-      if (e.source !== window.parent || e.data?.type !== "md2magic:show" || typeof e.data.md !== "string") return;
+      if (e.source !== window.parent || hearHost(e.data) || makeFor(e.data)) return;
+      if (e.data?.type !== "md2magic:show" || typeof e.data.md !== "string") return;
       const { md, mode, dark } = e.data;
       // Only here: it is not the theme someone chose for md2arch.
       document.documentElement.classList.toggle("dark", !!dark);
@@ -69,8 +76,11 @@ export function Embed() {
   }, [full]);
 
   const pages = useMemo(() => (show ? parseBook(show.md).pages : []), [show]);
-  const voice = useUi((s) => s.speaker);
-  useAhead(pages, voice);
+  const own = useUi((s) => s.speaker);
+  const tour = useHost((s) => s.play !== undefined);
+  const { voice: given, brief } = useHost();
+  const voice = tour ? (given as Voice) : own;
+  useAhead(pages, voice, tour ? (brief ? "brief" : "full") : undefined);
   useEarlyVoice(pages.length > 0 && voice === "off");
   if (!show) return null;
   const palette = PALETTES[show.dark ? "dark" : "light"];

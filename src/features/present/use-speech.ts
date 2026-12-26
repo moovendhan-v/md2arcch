@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { linesOf } from "@/domain/present/moments";
+import { linesOf, tourLinesOf } from "@/domain/present/moments";
 import { bestVoice, inOrder } from "@/domain/present/voice";
-import { fetchQuick, hasQuick, naturalOf, presenting } from "./natural";
+import { useHost } from "@/features/embed/host";
+import { fetchVoice, hasVoice, naturalOf, presenting } from "./natural";
 
 /** `off`, the voice of the device, or one of the natural voices. */
 export type Voice = "off" | "device" | NaturalVoice;
@@ -10,6 +11,8 @@ export const QUICK_VOICES = [["eleanor", "Eleanor", "Calm"], ["otis", "Otis", "D
 /** From a model ten times as large, which takes a while to make each sentence. */
 export const FULL_VOICES = [["af_heart", "Heart", "American"], ["am_michael", "Michael", "American"], ["bf_emma", "Emma", "British"], ["bm_george", "George", "British"]] as const;
 export type NaturalVoice = (typeof QUICK_VOICES | typeof FULL_VOICES)[number][0];
+/** Where nobody chose another one. */
+export const DEFAULT_VOICE = "af_heart" satisfies NaturalVoice;
 export const isNatural = (v: Voice): v is NaturalVoice => v !== "off" && v !== "device";
 /** They come with the website, so there are none in the VS Code extension. */
 export const hasNatural = () => location.protocol.startsWith("http");
@@ -42,7 +45,7 @@ interface Progress {
 interface Speech {
   voice: Voice;
   at: number;
-  /** What is said at each step. */
+  /** What is said at each step. Empty where it is only shown. */
   lines: string[];
   /** It goes on by itself, so it begins once it can do so without waiting between the steps. */
   playing: boolean;
@@ -69,7 +72,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   useEffect(() => {
     if (!playing) begun.current = false;
   }, [playing]);
-  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !naturalOf(voice).canGoOn(lines.slice(at), voice));
+  const mustWait = useEffectEvent((since: number) => playing && !begun.current && Date.now() - since < PATIENCE && !naturalOf(voice).canGoOn(lines.slice(at).filter(Boolean), voice));
   const speaks = useEffectEvent(() => {
     if (playing) begun.current = true;
   });
@@ -116,7 +119,7 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
       setLoading(null);
       setWaiting(false);
     };
-    void natural.want(inOrder(lines, at), voice);
+    void natural.want(inOrder(lines, at).filter(Boolean), voice);
     return () => {
       leave();
       audio.onended = null;
@@ -127,10 +130,11 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   useEffect(() => {
     if (!isNatural(voice) || problem) return;
     const natural = naturalOf(voice);
+    const said = lines.filter(Boolean);
     const look = setInterval(() => {
-      const made = lines.filter((l) => natural.sound(l, voice)).length;
-      const ms = natural.left(lines, voice);
-      const now = made === lines.length ? null : { made, of: lines.length, seconds: ms === null ? null : Math.max(5, Math.ceil(ms / 5000) * 5) };
+      const made = said.filter((l) => natural.sound(l, voice)).length;
+      const ms = natural.left(said, voice);
+      const now = made === said.length ? null : { made, of: said.length, seconds: ms === null ? null : Math.max(5, Math.ceil(ms / 5000) * 5) };
       setProgress((old) => (old?.made === now?.made && old?.seconds === now?.seconds && old?.of === now?.of ? old : now));
     }, 500);
     return () => {
@@ -142,9 +146,12 @@ export function useSpeech({ voice, at, lines, playing, onDone }: Speech) {
   return { loading, waiting: waiting || loading !== null, progress, problem };
 }
 
-/** Gets the voice for all of these diagrams ready, before anyone presents them. Only for a voice that was chosen before. */
-export function useAhead(pages: { name: string; source: string; before: string; after: string }[], voice: Voice) {
-  const lines = useMemo(() => pages.flatMap((p) => linesOf(p.name, p.source, `${p.before}\n${p.after}`)), [pages]);
+/** Gets the voice for all of these diagrams ready, before anyone presents them. Only for a voice that was chosen before. `tour`: what is said on a tour. */
+export function useAhead(pages: { name: string; source: string; before: string; after: string }[], voice: Voice, tour?: "brief" | "full") {
+  const lines = useMemo(() => pages.flatMap((p) => {
+    const notes = `${p.before}\n${p.after}`;
+    return tour ? tourLinesOf(p.name, p.source, notes, tour === "brief").filter(Boolean) : linesOf(p.name, p.source, notes);
+  }), [pages, tour]);
   useEffect(() => {
     const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
     if (!isNatural(voice) || !hasNatural() || saving) return;
@@ -157,19 +164,19 @@ export function useAhead(pages: { name: string; source: string; before: string; 
 /** The page itself comes first. */
 const SETTLED = 2000;
 
-/** Downloads the quick voice while someone looks at the page, so that the first Play does not wait for it. */
-export function useEarlyVoice(on: boolean) {
+/** Downloads a voice while someone looks at the page, so that the first Play does not wait for it. */
+export function useEarlyVoice(on: boolean, voice: Voice = DEFAULT_VOICE) {
   useEffect(() => {
     const { saveData, type, effectiveType } = (navigator as { connection?: { saveData?: boolean; type?: string; effectiveType?: string } }).connection ?? {};
-    if (!on || saveData || type === "cellular" || effectiveType?.includes("2g") || !navigator.locks || typeof caches === "undefined") return;
+    if (!on || !isNatural(voice) || saveData || type === "cellular" || effectiveType?.includes("2g") || !navigator.locks || typeof caches === "undefined") return;
     let gone = false;
     const wait = setTimeout(async () => {
-      if (!(await hasQuick().catch(() => true)) && !gone) fetchQuick();
+      if (!useHost.getState().on && !(await hasVoice(voice).catch(() => true)) && !gone) fetchVoice(voice);
     }, SETTLED);
     // One that has begun goes on: whoever pressed Play waits for it.
     return () => {
       gone = true;
       clearTimeout(wait);
     };
-  }, [on]);
+  }, [on, voice]);
 }

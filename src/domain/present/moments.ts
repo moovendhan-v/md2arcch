@@ -11,6 +11,8 @@ export interface Moment {
   text: string;
   /** What is read aloud. */
   say: string;
+  /** Someone wrote words for it; otherwise they come from the arrow. */
+  told: boolean;
 }
 
 const plain = (md: string) => md.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(\*\*|__|`|(?<!\w)[*_](?=\S)|(?<=\S)[*_](?!\w))/g, "").replace(/\s+/g, " ").trim();
@@ -122,7 +124,7 @@ export function momentsOf(source: string, around = ""): Moment[] {
     const note = of("note") || notes[at];
     const text = note ?? labels;
     const aloud = title.replaceAll(" → ", " to ").replaceAll(" ↔ ", " and ");
-    return { edges, title, text, say: of("audio") || (note ?? (labels ? `${aloud}: ${labels.replaceAll(" · ", ", ")}` : aloud)) };
+    return { edges, title, text, told: !!(of("audio") || note), say: of("audio") || (note ?? (labels ? `${aloud}: ${labels.replaceAll(" · ", ", ")}` : aloud)) };
   });
 }
 
@@ -130,4 +132,13 @@ export function momentsOf(source: string, around = ""): Moment[] {
 export function linesOf(name: string, source: string, notes = ""): string[] {
   const moments = momentsOf(source, notes);
   return [introOf(name, moments.length, notes).say, ...moments.map((m) => m.say)];
+}
+
+/**
+ * What is said on a tour through a file, where the name was just read as the title above the diagram. A `brief` one says
+ * nothing about a step that nobody wrote words for.
+ */
+export function tourLinesOf(name: string, source: string, notes: string, brief: boolean): string[] {
+  const moments = momentsOf(source, notes);
+  return [introOf(name, moments.length, notes).say.slice(name.length + 2), ...moments.map((m) => (brief && !m.told ? "" : m.say))];
 }
