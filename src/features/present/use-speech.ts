@@ -87,6 +87,8 @@ export function useSpeech({ voice, at, text, ahead, onDone }: { voice: Voice; at
   const [natural] = useState(() => new Natural());
   /** How much of the voice is here, in percent; null when it is, or is not needed. */
   const [loading, setLoading] = useState<number | null>(null);
+  /** The sentence is being made, and that takes long enough to say so. */
+  const [preparing, setPreparing] = useState(false);
   const [problem, setProblem] = useState(false);
   const done = useEffectEvent(onDone);
   // What cannot be loaded is not asked for again until the voice is chosen anew.
@@ -112,10 +114,16 @@ export function useSpeech({ voice, at, text, ahead, onDone }: { voice: Voice; at
     let stale = false;
     const audio = new Audio();
     audio.onended = finished;
+    const slow = setTimeout(() => setPreparing(true), 400);
+    const here = () => {
+      clearTimeout(slow);
+      setPreparing(false);
+    };
     natural.make(text, voice).then(
       (url) => {
         setLoading(null);
         if (stale) return;
+        here();
         audio.src = url;
         // The browser may refuse sound before the first click on a page.
         audio.play().catch(() => !stale && finished());
@@ -123,15 +131,18 @@ export function useSpeech({ voice, at, text, ahead, onDone }: { voice: Voice; at
       },
       () => {
         setLoading(null);
-        if (!stale) setProblem(true);
+        if (stale) return;
+        here();
+        setProblem(true);
       },
     );
     return () => {
       stale = true;
+      here();
       audio.onended = null;
       audio.pause();
     };
   }, [natural, voice, at, text, ahead, problem]);
 
-  return { loading, problem };
+  return { loading, preparing, problem };
 }
