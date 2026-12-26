@@ -1,11 +1,13 @@
-import type { Scene } from "@/domain/layout/types";
+import { viewBox, type Scene } from "@/domain/layout/types";
 
 /** A standalone SVG document from the drawing on screen, without the current pan and zoom. */
 export function toSvg(content: SVGGElement, scene: Scene, background: string): string {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
-  for (const [k, v] of Object.entries({ width: scene.width, height: scene.height, viewBox: `0 0 ${scene.width} ${scene.height}` })) svg.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries({ width: scene.width, height: scene.height, viewBox: viewBox(scene) })) svg.setAttribute(k, String(v));
   const bg = document.createElementNS(ns, "rect");
+  bg.setAttribute("x", String(scene.x));
+  bg.setAttribute("y", String(scene.y));
   bg.setAttribute("width", "100%");
   bg.setAttribute("height", "100%");
   bg.setAttribute("fill", background);

@@ -178,6 +178,20 @@ const NEXT: Record<string, Category[]> = {
   Operations: ["Messaging", "Storage", "Operations"],
 };
 
+const HANDY: Record<"aws" | "azure" | "gcp" | "k8s", string[]> = {
+  aws: ["cloudfront", "elb", "api-gateway", "lambda", "fargate", "rds", "dynamodb", "s3", "sqs", "cloudwatch"],
+  azure: ["front-door", "api-management", "app-service", "functions", "aks", "sql-database", "cosmos-db", "storage", "service-bus", "monitor"],
+  gcp: ["networking", "cloud-run", "serverless", "gke", "cloud-sql", "databases", "cloud-storage", "integration", "bigquery", "observability"],
+  k8s: ["ingress", "service", "deployment", "pod", "statefulset", "cronjob", "configmap", "secret", "pvc", "hpa"],
+};
+/** The ones to have at hand while drawing, from the cloud the diagram uses. */
+export function handy(kind: DiagramKind, used: (string | undefined)[]): Service[] {
+  if (kind !== "architecture") return BASICS[kind];
+  const count = (p: string) => used.filter((icon) => icon?.startsWith(`${p}-`)).length;
+  const main = (["aws", "azure", "gcp", "k8s"] as const).toSorted((a, b) => count(b) - count(a))[0];
+  return ["users", "web", "mobile", ...HANDY[main].map((id) => `${main}-${id}`), "postgres", "redis", "kafka", "docker"].flatMap((icon) => serviceOf(icon) ?? []);
+}
+
 /** What usually follows a service, from the cloud the diagram uses. */
 export function suggest(from: string | undefined, used: (string | undefined)[]): Service[] {
   const source = serviceOf(from);

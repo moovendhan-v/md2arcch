@@ -1,6 +1,6 @@
 import { stripComment } from "@/domain/dsl/parse";
 
-export type TokenType = "plain" | "keyword" | "string" | "arrow" | "attr" | "value" | "comment" | "punct" | "label" | "step";
+export type TokenType = "plain" | "keyword" | "string" | "arrow" | "attr" | "value" | "comment" | "punct" | "label" | "step" | "heading" | "bold";
 export interface Token {
   type: TokenType;
   text: string;

@@ -1,5 +1,5 @@
-import { stepAfter, stripComment } from "@/domain/dsl/parse";
-import type { DiagramKind, Shape } from "@/domain/dsl/types";
+import { readMove, stepAfter, stripComment, writeMove } from "@/domain/dsl/parse";
+import type { DiagramKind, Move, Shape } from "@/domain/dsl/types";
 import { scan, type Line } from "./scan";
 
 /** Edits made on the canvas, as changes to the source text. */
@@ -11,6 +11,8 @@ export interface Look {
   /** null removes it. */
   color?: string | null;
   shape?: Shape;
+  /** null puts it back where it goes by itself. */
+  move?: Move | null;
 }
 
 const clean = (s: string) => s.replace(/["\n]/g, "").trim();
@@ -42,7 +44,7 @@ function restyle(attrs: string[], look: Look): string[] {
     return at < 0 ? [...list, `${key}: ${value}`] : list.with(at, `${key}: ${value}`);
   };
   // A box is what a node is without a shape.
-  return set(set(set(attrs, "icon", look.icon), "color", look.color), "shape", look.shape === "box" ? null : look.shape);
+  return set(set(set(set(attrs, "icon", look.icon), "color", look.color), "shape", look.shape === "box" ? null : look.shape), "move", look.move && !look.move[0] && !look.move[1] ? null : look.move ? writeMove(look.move) : look.move);
 }
 
 function edit(source: string, id: string, look: Look, group: boolean): string {
@@ -59,6 +61,24 @@ function edit(source: string, id: string, look: Look, group: boolean): string {
 /** A node that only appears in connections gets a declaration of its own at the end. */
 export const editNode = (source: string, id: string, look: Look) => edit(source, id, look, false);
 export const editGroup = (source: string, id: string, look: Pick<Look, "label" | "icon" | "color">) => edit(source, id, look, true);
+
+const LIMIT = 400;
+const clamp = (n: number) => Math.max(-LIMIT, Math.min(LIMIT, Math.round(n)));
+
+/** Move a node or a group by some steps from where it is now. */
+export function nudge(source: string, id: string, dx: number, dy: number): string {
+  if (!dx && !dy) return source;
+  const lines = scan(source);
+  const at = locate(lines, id);
+  const d = at < 0 ? undefined : (lines[at] as Declared);
+  const now = readMove(d?.attrs.find((a) => /^move\s*:/.test(a))?.replace(/^move\s*:\s*/, "")) ?? [0, 0];
+  return edit(source, id, { move: [clamp(now[0] + dx), clamp(now[1] + dy)] }, d?.kind === "group");
+}
+
+/** Everything back to where it goes by itself, or only one thing. */
+export function tidy(source: string, only?: string): string {
+  return scan(source).reduce((text, l) => ("attrs" in l && (!only || l.id === only) && l.attrs.some((a) => /^move\s*:/.test(a)) ? edit(text, l.id, { move: null }, l.kind === "group") : text), source);
+}
 
 function ids(lines: Line[]): Set<string> {
   return new Set(lines.flatMap((l) => ("id" in l ? [l.id] : l.kind === "edge" ? l.ids : [])));
@@ -139,7 +159,7 @@ export function duplicateNode(source: string, id: string): { source: string; id:
   if (at < 0) return { source: append(source, write({ kind: "node", id: next, label: id, attrs: [] })), id: next };
   const d = scanned[at] as Declared;
   const lines = source.split("\n");
-  const copy = [indentOf(lines[at]) + write({ ...d, id: next, label: d.label ?? id }), ...lines.slice(at + 1, d.end + 1)];
+  const copy = [indentOf(lines[at]) + write({ ...d, id: next, label: d.label ?? id, attrs: restyle(d.attrs, { move: null }) }), ...lines.slice(at + 1, d.end + 1)];
   return { source: lines.toSpliced(d.end + 1, 0, ...copy).join("\n"), id: next };
 }
 
@@ -241,7 +261,8 @@ export function ungroup(source: string, id: string): string {
 
 /** Move a node or group into a group, or out of any with null. */
 export function moveTo(source: string, id: string, group: string | null): string {
-  let next = source;
+  // Its distance was counted from its place in the old one.
+  let next = tidy(source, id);
   if (locate(scan(next), id) < 0) next = append(next, id);
   const scanned = scan(next);
   const at = locate(scanned, id);
@@ -315,7 +336,8 @@ export function setTitle(source: string, title: string): string {
 
 /** Set the `direction` line, adding one after the header if there is none. */
 export function setDirection(source: string, direction: "right" | "down"): string {
-  const lines = source.split("\n");
+  // Turned around, nothing would be where it was put.
+  const lines = tidy(source).split("\n");
   const at = lines.findIndex((l) => /^\s*direction\s+\S/.test(l) && !l.includes("->"));
   if (at >= 0) lines[at] = `direction ${direction}`;
   else {

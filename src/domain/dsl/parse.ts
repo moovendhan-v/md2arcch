@@ -1,4 +1,4 @@
-import { KINDS, SHAPES, type Diagram, type DiagramKind, type DiagramNode, type Direction, type ParseResult, type Problem, type Shape } from "./types";
+import { KINDS, SHAPES, type Diagram, type DiagramKind, type DiagramNode, type Direction, type Move, type ParseResult, type Problem, type Shape } from "./types";
 
 const ID = String.raw`[A-Za-z_][\w.-]*?`;
 export const ARROWS = ["<->", "-->", "->"] as const;
@@ -52,6 +52,14 @@ function parseAttrs(raw: string | undefined): Record<string, string> {
   return out;
 }
 
+/** `+10-4`: ten steps to the right and four up. */
+export function readMove(text: string | undefined): Move | undefined {
+  const m = /^([+-]\d{1,3})([+-]\d{1,3})$/.exec(text ?? "");
+  return m ? [Number(m[1]), Number(m[2])] : undefined;
+}
+const signed = (n: number) => (n < 0 ? String(n) : `+${n}`);
+export const writeMove = ([x, y]: Move) => signed(x) + signed(y);
+
 export const DECL = new RegExp(String.raw`^(${ID})(?:\s+"([^"]*)")?(?:\s*\[([^\]]*)\])?\s*(\{)?$`);
 
 /** Text to diagram model. Never throws: bad lines are reported and skipped. */
@@ -59,6 +67,11 @@ export function parse(source: string): ParseResult {
   const diagram: Diagram = { kind: "architecture", direction: "right", nodes: [], groups: [], edges: [] };
   const problems: Problem[] = [];
   const nodes = new Map<string, DiagramNode>();
+  const moveOf = (attrs: Record<string, string>, report: (message: string) => void) => {
+    const move = readMove(attrs.move);
+    if (attrs.move !== undefined && !move) report(`Move "${attrs.move}" is not a distance. Write it like +10-4: 10 right and 4 up.`);
+    return move && { move };
+  };
   /** Nodes that only appeared in an edge so far; a later declaration may still place them. */
   const implicit = new Set<string>();
   const groupIds = new Set<string>();
@@ -120,13 +133,13 @@ export function parse(source: string): ParseResult {
         nodes.delete(id);
         implicit.delete(id);
         groupIds.add(id);
-        diagram.groups.push({ id, line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1) });
+        diagram.groups.push({ id, line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), ...moveOf(attrs, report) });
         stack.push(id);
       } else {
         if (groupIds.has(id)) return report(`"${id}" is already a group`);
         const n = ensure(id);
         implicit.delete(id);
-        Object.assign(n, { line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), fields: n.fields ?? [] });
+        Object.assign(n, { line: current, label: label ?? id, icon: attrs.icon, color: attrs.color, parent: stack.at(-1), fields: n.fields ?? [], ...moveOf(attrs, report) });
         entity = n;
       }
       return;
@@ -161,6 +174,7 @@ export function parse(source: string): ParseResult {
     if (label !== undefined) Object.assign(n, { note: undefined }, splitLabel(label));
     n.icon = attrs.icon ?? n.icon;
     n.color = attrs.color ?? n.color;
+    Object.assign(n, moveOf(attrs, report));
     if ((SHAPES as readonly string[]).includes(attrs.shape)) n.shape = attrs.shape as Shape;
     n.parent = stack.at(-1) ?? n.parent;
   });

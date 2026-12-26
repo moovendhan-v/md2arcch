@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, ListOrdered, Maximize, Minus, Play, Plus, Redo2, RefreshCw, Undo2, X } from "lucide-react";
+import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, ListOrdered, Maximize, Minus, Play, Plus, Redo2, RefreshCw, Undo2, Wand2, X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -8,14 +8,14 @@ import type { DiagramKind, Direction } from "@/domain/dsl/types";
 import type { Place } from "@/domain/editor/node-edit";
 import type { Box, Point, Scene } from "@/domain/layout/types";
 import type { Palette } from "@/domain/render/palette";
+import { freeSteps, STEP } from "@/domain/layout/moved";
 import { roundedPath } from "@/domain/render/path";
 import { DiagramScene } from "./diagram-scene";
 import { focusStyle } from "./focus-style";
 import { BASICS, SERVICES, serviceOf, suggest, type Service } from "@/data/services";
 import { useMine } from "@/stores/icons";
 import { Anchored, SelectionBar, type CanvasActions } from "./selection-bar";
-import type { CanvasTool } from "@/components/shell/tool-rail";
-import { TOOL_KEYS } from "@/components/shell/tool-rail";
+import { TOOL_KEYS, type CanvasTool } from "@/components/shell/canvas-bar";
 import { fullLabel } from "@/domain/dsl/parse";
 import type { Selection } from "./selection";
 import { QuickPicker, SERVICE_TYPE } from "./service-picker";
@@ -38,6 +38,8 @@ interface Props {
   history: { undo?(): void; redo?(): void };
   /** Only look: a proposal is being shown. */
   readOnly?: boolean;
+  /** Undo everything that was moved by hand; missing when nothing was. */
+  onTidy?(): void;
   tool: CanvasTool;
   onTool(tool: CanvasTool): void;
   /** Asks what to add. */
@@ -58,7 +60,7 @@ const CHANGED = "#d97706";
 
 type Drag =
   | { type: "press"; x: number; y: number; hit: Selection | null; moved: boolean }
-  | { type: "carry"; id: string; group: boolean; x: number; y: number; moved: boolean }
+  | { type: "carry"; id: string; group: boolean; many?: string[]; x: number; y: number; moved: boolean }
   | { type: "sweep"; x: number; y: number; moved: boolean }
   | { type: "connect"; from: string; x: number; y: number; moved: boolean }
   /** One end of a connection, on its way to another node. */
@@ -100,6 +102,16 @@ function bounds(list: Box[]): Box | null {
   return { x, y, width: Math.max(...list.map((n) => n.x + n.width)) - x, height: Math.max(...list.map((n) => n.y + n.height)) - y };
 }
 
+/** What is carried follows the pointer, and its connections step back until it is let go. */
+const carryStyle = (scene: Scene, ids: string[], dx: number, dy: number) => {
+  const own = ids.map((id) => JSON.stringify(id));
+  const edges = scene.edges.flatMap((e, i) => (ids.includes(e.from) || ids.includes(e.to) ? [`[data-edge="${i}"]`] : []));
+  return [
+    `[data-canvas] :is(${own.flatMap((id) => [`[data-node=${id}]`, `[data-group=${id}]`]).join(", ")}) { transform: translate(${dx}px, ${dy}px); opacity: 0.85 }`,
+    edges.length && `[data-canvas] :is(${edges.join(", ")}) { opacity: 0.12 !important }`,
+  ].filter(Boolean).join("\n");
+};
+
 function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom: number; onDone(label: string | null): void }) {
   const [text, setText] = useState(value);
   const done = useRef(false);
@@ -134,17 +146,17 @@ function NameInput({ box, value, zoom, onDone }: { box: Box; value: string; zoom
  * The diagram, editable in place: click to select, double-click to rename, drag a node's
  * plus to connect it. Dragging elsewhere pans; the wheel or two fingers zoom.
  */
-export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, tool, onTool, adder, marks, children }: Props) {
-  const scene = useTween(target);
+export function Canvas({ scene: target, kind, palette, contentRef, direction, onDirection, selection, onSelect, naming, onNaming, actions, history, readOnly, onTidy, tool, onTool, adder, marks, children }: Props) {
+  const [scene, put] = useTween(target);
   const mine = useMine();
-  const { svg, view, fit, focus, pan, zoom, reveal } = useView(target);
+  const { svg, view, fit, focus, pan, zoom, reveal, hold } = useView(target);
   const [hovered, setHovered] = useState<string | null>(null);
   const [wire, setWire] = useState<(Point & { from: string; over: string | null }) | null>(null);
   /** An end of a connection that is being dragged, and what it would be joined to. */
   const [loose, setLoose] = useState<(Point & { index: number; side: Side; over: string | null }) | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   /** A node or group on its way to another group. */
-  const [carry, setCarry] = useState<{ id: string; dx: number; dy: number; over: string | null } | null>(null);
+  const [carry, setCarry] = useState<{ ids: string[]; dx: number; dy: number; over: string | null } | null>(null);
   const [sweep, setSweep] = useState<{ a: Point; b: Point } | null>(null);
   /** Where a service dragged from the palette would go. */
   const [landing, setLanding] = useState<Selection | null>(null);
@@ -191,6 +203,8 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
   };
 
   const grouped = kind === "architecture" || kind === "flowchart";
+  /** The participants of a sequence stand in a row, in the order of the text. */
+  const movable = kind !== "sequence";
   const parentOf = (id: string) => (scene.nodes.find((n) => n.id === id) ?? scene.groups.find((g) => g.id === id))?.parent;
   const within = (id: string | undefined, group: string): boolean => !!id && (id === group || within(parentOf(id), group));
   /** The innermost group at a point, leaving out one and what is in it. */
@@ -210,6 +224,15 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     if (kind === "sequence") return scene.nodes.find((n) => p.x >= n.x && p.x <= n.x + n.width)?.id ?? null;
     const over = nodeUnder(p) ?? (grouped ? groupUnder(p) : null);
     return over && !within(other, over) && !within(over, other) ? over : null;
+  };
+  /** These and everything in them. */
+  const withInner = (ids: string[]) => [...scene.nodes, ...scene.groups].filter((x) => ids.some((id) => within(x.id, id))).map((x) => x.id);
+  /** Things are left where the pointer let them go, and glide from there. */
+  const leave = (ids: string[], dx: number, dy: number) => {
+    hold();
+    const all = new Set(withInner(ids));
+    const by = <T extends Box & { id: string }>(x: T): T => (all.has(x.id) ? { ...x, x: x.x + dx, y: x.y + dy } : x);
+    put((now) => ({ ...now, nodes: now.nodes.map(by), groups: now.groups.map(by) }));
   };
   const used = scene.nodes.map((n) => n.icon);
   const spot = (p: Point): Box => ({ ...p, width: 0, height: 0 });
@@ -288,7 +311,10 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
     if (pickedTool && (grouped || (pickedTool !== "boundary" && pickedTool !== "text"))) return onTool(pickedTool);
     if (e.key === "Escape" && tool !== "select") return onTool("select");
     const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (arrows[e.key]) step(...arrows[e.key]);
+    if (arrows[e.key] && e.shiftKey && movable && selection && selection.kind !== "edge") {
+      const [dx, dy] = arrows[e.key];
+      actions.move(selection.kind === "many" ? selection.ids : [selection.id], dx, dy);
+    } else if (arrows[e.key]) step(...arrows[e.key]);
     else if ((e.key === "Delete" || e.key === "Backspace") && selection) actions.remove(selection);
     else if ((e.key === "Enter" || e.key === "F2") && chosenId) onNaming(chosenId);
     else return;
@@ -354,14 +380,14 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           const at = hit(e.target);
           const id = at?.kind === "node" ? at.id : at?.kind === "group" && (e.target as Element).closest("[data-header]") ? at.id : null;
           // With a finger, dragging pans, unless the node was selected first.
-          const free = grouped && id && (e.pointerType === "mouse" || id === chosenId);
+          const free = movable && id && (e.pointerType === "mouse" || id === chosenId);
           if (asking) setAsking(null);
           if (e.shiftKey && !readOnly && !from && at?.kind !== "node") {
             drag.current = { type: "sweep", x: e.clientX, y: e.clientY, moved: false };
             return;
           }
           if (free && !from && !e.shiftKey && tool === "select") {
-            drag.current = { type: "carry", id, group: at?.kind === "group", x: e.clientX, y: e.clientY, moved: false };
+            drag.current = { type: "carry", id, group: at?.kind === "group", many: selection?.kind === "many" && selection.ids.includes(id) ? selection.ids : undefined, x: e.clientX, y: e.clientY, moved: false };
             return;
           }
           const end = attr(e.target, "end");
@@ -395,8 +421,8 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           else if (d.type === "press") pan(next.x - last.x, next.y - last.y);
           d.moved = true;
           if (d.type === "carry") {
-            const over = groupUnder(toScene(e), d.group ? d.id : undefined);
-            setCarry({ id: d.id, dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z, over });
+            const over = d.many ? null : groupUnder(toScene(e), d.group ? d.id : undefined);
+            setCarry({ ids: d.many ?? [d.id], dx: (e.clientX - d.x) / view.z, dy: (e.clientY - d.y) / view.z, over });
           }
           if (d.type === "sweep") setSweep({ a: toScene({ clientX: d.x, clientY: d.y }), b: toScene(e) });
           if (d.type === "connect") {
@@ -441,9 +467,25 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           }
           if (d.type === "carry") {
             if (!d.moved) return onSelect(d.group ? { kind: "group", id: d.id } : { kind: "node", id: d.id });
-            const over = groupUnder(toScene(e), d.group ? d.id : undefined);
-            if (over !== (parentOf(d.id) ?? null)) actions.moveTo(d.id, over);
-            return;
+            const [dx, dy] = [(e.clientX - d.x) / view.z, (e.clientY - d.y) / view.z];
+            if (d.many) {
+              const steps = [Math.round(dx / STEP), Math.round(dy / STEP)] as const;
+              if (!steps[0] && !steps[1]) return;
+              leave(d.many, dx, dy);
+              return actions.move(d.many, ...steps);
+            }
+            onSelect(d.group ? { kind: "group", id: d.id } : { kind: "node", id: d.id });
+            const over = grouped ? groupUnder(toScene(e), d.group ? d.id : undefined) : null;
+            if (over !== (parentOf(d.id) ?? null)) {
+              const from = [...scene.nodes, ...scene.groups].find((x) => x.id === d.id)!;
+              const into = scene.groups.find((g) => g.id === over);
+              leave([d.id], dx, dy);
+              return actions.moveTo(d.id, over, { x: from.x + dx - (into?.x ?? 0), y: from.y + dy - (into?.y ?? 0) });
+            }
+            const steps = freeSteps(scene, d.id, dx, dy);
+            if (!steps[0] && !steps[1]) return;
+            leave([d.id], dx, dy);
+            return actions.move([d.id], ...steps);
           }
           if (d.type === "press") {
             if (d.moved || tool === "hand") return;
@@ -511,7 +553,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
         }}
       >
         <style>{focusStyle(scene, palette, wire || loose || (selection && !(selection.kind === "node" && selection.quiet)) || carry || landing ? null : hovered, landing ?? selection, walking === null ? undefined : { now, done: stepsAt((n) => n < numbers[walking]) })}</style>
-        {carry && <style>{`[data-canvas] :is([data-node], [data-group])[data-${scene.nodes.some((n) => n.id === carry.id) ? "node" : "group"}=${JSON.stringify(carry.id)}] { transform: translate(${carry.dx}px, ${carry.dy}px); opacity: 0.75 }`}</style>}
+        {carry && <style>{carryStyle(scene, withInner(carry.ids), carry.dx, carry.dy)}</style>}
         {loose && <style>{`[data-canvas] [data-edge="${loose.index}"] { opacity: 0.2 }`}</style>}
         <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform={`translate(${view.x} ${view.y}) scale(${view.z})`}>
           <circle cx="1" cy="1" r="1" fill={palette.grid} />
@@ -542,7 +584,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
           <g fill="none" stroke="transparent" strokeWidth={Math.max(12, 14 / view.z)} className="cursor-pointer">
             {scene.edges.map((e, i) => <path key={i} data-edge={i} pointerEvents="stroke" d={roundedPath(e.points)} style={{ stroke: "transparent", strokeWidth: 14 / view.z, markerEnd: "none", markerStart: "none" }} />)}
           </g>
-          {carry && carry.over !== (parentOf(carry.id) ?? null) && scene.groups.filter((g) => g.id === carry.over).map((g) => (
+          {carry && carry.over !== (parentOf(carry.ids[0]) ?? null) && scene.groups.filter((g) => g.id === carry.over).map((g) => (
             <rect key={g.id} pointerEvents="none" x={g.x} y={g.y} width={g.width} height={g.height} rx={10} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={2.5} />
           ))}
           {sweep && <rect pointerEvents="none" x={Math.min(sweep.a.x, sweep.b.x)} y={Math.min(sweep.a.y, sweep.b.y)} width={Math.abs(sweep.a.x - sweep.b.x)} height={Math.abs(sweep.a.y - sweep.b.y)} rx={4} fill={palette.accent} fillOpacity={0.08} stroke={palette.accent} strokeWidth={1 / view.z} />}
@@ -638,6 +680,7 @@ export function Canvas({ scene: target, kind, palette, contentRef, direction, on
       <div className="absolute bottom-3 left-3 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-sm">
         <Button variant="ghost" size="icon-sm" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!history.undo} onClick={history.undo}><Undo2 /></Button>
         <Button variant="ghost" size="icon-sm" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!history.redo} onClick={history.redo}><Redo2 /></Button>
+        {onTidy && <Button variant="ghost" size="icon-sm" aria-label="Tidy up" title="Tidy up: put everything back where it goes by itself" onClick={onTidy}><Wand2 /></Button>}
         {kind !== "erd" && target.edges.length > 0 && (!readOnly || numbers.length > 0) && (
           <>
             <span aria-hidden className="mx-1 h-5 w-px bg-border" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Shapes } from "lucide-react";
+import { Shapes } from "lucide-react";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import type { Problem } from "@/domain/dsl/types";
@@ -23,7 +23,6 @@ interface Props {
   value: string;
   problems: Problem[];
   onChange(v: string): void;
-  onHelp(): void;
   /** Line of what is selected on the canvas. */
   marked?: number;
   /** The line the caret moved to by click or arrow key. */
@@ -31,7 +30,7 @@ interface Props {
   ref?: Ref<EditorHandle>;
 }
 
-export function CodeEditor({ value, problems, onChange, onHelp, onCaret, marked, ref }: Props) {
+export function CodeEditor({ value, problems, onChange, onCaret, marked, ref }: Props) {
   const area = useRef<HTMLTextAreaElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
   const [scroll, setScroll] = useState({ x: 0, y: 0 });
@@ -127,23 +126,7 @@ export function CodeEditor({ value, problems, onChange, onHelp, onCaret, marked,
 
   return (
     <div className="flex size-full flex-col bg-card">
-      <div className="flex items-center justify-between gap-2 border-b px-2 py-1">
-        <span className="truncate text-xs text-muted-foreground">Ctrl+Space for suggestions</span>
-        <div className="flex shrink-0">
-          <Button variant="ghost" size="sm" onClick={onHelp}><CircleHelp /> Syntax</Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              caret.current = area.current!.selectionStart;
-              setIcons(true);
-            }}
-          >
-            <Shapes /> Icons
-          </Button>
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 font-mono text-[13px] leading-6">
+      <div className="relative flex min-h-0 flex-1 font-mono text-[13px] leading-6">
         <div aria-hidden className="w-11 shrink-0 overflow-hidden border-r text-right text-muted-foreground select-none">
           <div className="py-3" style={{ transform: `translateY(${-scroll.y}px)` }}>
             {lines.map((_, i) => (
@@ -189,6 +172,19 @@ export function CodeEditor({ value, problems, onChange, onHelp, onCaret, marked,
             onClick={(e) => report(e.currentTarget)}
             onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && report(e.currentTarget)}
           />
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="absolute right-3 bottom-3 z-10 bg-card font-sans shadow-sm"
+            aria-label="Insert an icon"
+            title="Insert an icon at the cursor. Ctrl+Space suggests names."
+            onClick={() => {
+              caret.current = area.current!.selectionStart;
+              setIcons(true);
+            }}
+          >
+            <Shapes />
+          </Button>
           {menu && (
             <ul
               id="suggestions"

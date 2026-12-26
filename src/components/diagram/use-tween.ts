@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Box, Scene } from "@/domain/layout/types";
 
 export const DURATION = 240;
@@ -33,8 +33,8 @@ function blend(from: Scene, to: Scene, t: number): Scene {
   };
 }
 
-/** The scene on its way from the last layout to this one, so nodes glide instead of jumping. */
-export function useTween(target: Scene): Scene {
+/** The scene on its way from the last layout to this one, so nodes glide instead of jumping. `put` changes where it starts from. */
+export function useTween(target: Scene): [Scene, put: (change: (now: Scene) => Scene) => void] {
   const [shown, setShown] = useState(target);
   const current = useRef(target);
   useEffect(() => {
@@ -52,5 +52,6 @@ export function useTween(target: Scene): Scene {
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
   }, [target]);
-  return shown;
+  const put = useCallback((change: (now: Scene) => Scene) => setShown((current.current = change(current.current))), []);
+  return [shown, put];
 }

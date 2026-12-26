@@ -9,7 +9,7 @@ import type { DiagramKind, Shape } from "@/domain/dsl/types";
 import { isCard } from "@/domain/layout/size";
 import { isStep } from "@/domain/editor/steps";
 import type { EdgeLook, Look, Place } from "@/domain/editor/node-edit";
-import type { Box, Scene } from "@/domain/layout/types";
+import type { Box, Point, Scene } from "@/domain/layout/types";
 import { SWATCHES } from "@/domain/render/palette";
 import type { Selection } from "./selection";
 
@@ -29,7 +29,10 @@ export interface CanvasActions {
   connect(from: string, to: string): void;
   rename(id: string, label: string): void;
   style(selection: Selection, look: Look): void;
-  moveTo(id: string, group: string | null): void;
+  /** Move things by hand, in steps from where they are. */
+  move(ids: string[], dx: number, dy: number): void;
+  /** Into a group, or out of all with null. `at` is where in there it should stand. */
+  moveTo(id: string, group: string | null, at?: Point): void;
   edge(index: number, look: EdgeLook): void;
   /** Deleting a group keeps what is in it, unless `deep`. */
   remove(selection: Selection, deep?: boolean): void;

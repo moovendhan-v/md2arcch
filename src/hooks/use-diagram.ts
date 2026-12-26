@@ -3,17 +3,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { parse } from "@/domain/dsl/parse";
 import type { Direction } from "@/domain/dsl/types";
-import { layout, type Scene } from "@/domain/layout";
+import { layout, layoutNow, type Scene } from "@/domain/layout";
 
 /** Parse on every change; lay out after a short pause and keep the last good drawing. */
 export function useDiagram(source: string, direction?: Direction) {
   const parsed = useMemo(() => parse(source), [source]);
   const { problems } = parsed;
   // The drawing can be turned to suit the screen without touching the text.
-  const diagram = useMemo(() => (direction ? { ...parsed.diagram, direction } : parsed.diagram), [parsed, direction]);
+  const diagram = useMemo(() => {
+    const d = parsed.diagram;
+    if (!direction || direction === d.direction) return d;
+    // What was moved by hand was moved in the direction it is written in.
+    return { ...d, direction, nodes: d.nodes.map((n) => ({ ...n, move: undefined })), groups: d.groups.map((g) => ({ ...g, move: undefined })) };
+  }, [parsed, direction]);
+  // Moving something by hand needs no new layout, so it shows without a wait.
+  const now = useMemo(() => layoutNow(diagram), [diagram]);
   const [result, setResult] = useState<{ scene: Scene | null; error: string | null }>({ scene: null, error: null });
 
+  if (now && result.scene !== now) setResult({ scene: now, error: null });
+
   useEffect(() => {
+    if (now) return;
     let stale = false;
     const timer = setTimeout(() => {
       layout(diagram).then(
@@ -25,7 +35,7 @@ export function useDiagram(source: string, direction?: Direction) {
       stale = true;
       clearTimeout(timer);
     };
-  }, [diagram]);
+  }, [diagram, now]);
 
-  return { diagram, problems, ...result };
+  return { diagram, problems, /** The direction in the text. */ written: parsed.diagram.direction, ...result };
 }

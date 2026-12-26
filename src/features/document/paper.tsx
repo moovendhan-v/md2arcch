@@ -4,6 +4,7 @@ import type { CSSProperties, Ref } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DiagramScene } from "@/components/diagram/diagram-scene";
+import { viewBox } from "@/domain/layout/types";
 import { parseTitle } from "@/domain/document/blocks";
 import { parse } from "@/domain/dsl/parse";
 import { layout } from "@/domain/layout";
@@ -48,7 +49,7 @@ function Drawing({ page, palette, onEdit }: { page: Doc; palette: Palette; onEdi
         ) : empty ? (
           <span className="block rounded-xl border border-dashed p-8 text-sm text-muted-foreground">An empty diagram. Click to draw it.</span>
         ) : scene ? (
-          <svg role="img" aria-label={`Diagram: ${page.name}`} className="mx-auto h-auto w-full max-sm:min-w-(--least)" style={{ maxWidth: scene.width * 1.2, "--least": `${scene.width * 0.5}px` } as CSSProperties} viewBox={`0 0 ${scene.width} ${scene.height}`}>
+          <svg role="img" aria-label={`Diagram: ${page.name}`} className="mx-auto h-auto w-full max-sm:min-w-(--least)" style={{ maxWidth: scene.width * 1.2, "--least": `${scene.width * 0.5}px` } as CSSProperties} viewBox={viewBox(scene)}>
             <DiagramScene scene={scene} palette={palette} />
           </svg>
         ) : (
