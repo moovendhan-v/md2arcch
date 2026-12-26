@@ -1,10 +1,9 @@
 import type { Diagram } from "@/domain/dsl/types";
+import { STEP } from "./bend";
 import { reroute, runsThrough } from "./route";
 import { groupHeader } from "./size";
 import type { Box, Point, Scene } from "./types";
 
-/** How far one step of `move: +1-2` is. */
-export const STEP = 8;
 const EDGE = 24;
 const HEAD = 52;
 /** What is put beside something else keeps this much room. */
@@ -12,11 +11,13 @@ const GAP = 12;
 
 const isPinned = (e: Diagram["edges"][number]) => !!(e.fromAt || e.toAt);
 export const hasMoves = (d: Pick<Diagram, "nodes" | "groups">) => [...d.nodes, ...d.groups].some((x) => x.move);
+/** Whether anything was moved by hand, a line too. */
+export const isMoved = (d: Diagram) => hasMoves(d) || d.edges.some((e) => e.path);
 
 /** The drawing with everything where it was put by hand. Boundaries grow and shrink with what is in them. */
 export function applyMoves(base: Scene, d: Diagram): Scene {
   if (!hasMoves(d) && !d.edges.some(isPinned)) return base;
-  const scene: Scene = { ...base, nodes: base.nodes.map((n) => ({ ...n })), groups: base.groups.map((g) => ({ ...g })), edges: base.edges.map((e, i) => ({ ...e, fromAt: d.edges[i]?.fromAt, toAt: d.edges[i]?.toAt })) };
+  const scene: Scene = { ...base, nodes: base.nodes.map((n) => ({ ...n })), groups: base.groups.map((g) => ({ ...g })), edges: base.edges.map((e, i) => ({ ...e, fromAt: d.edges[i]?.fromAt, toAt: d.edges[i]?.toAt, path: d.edges[i]?.path })) };
   const nodes = new Map(scene.nodes.map((n) => [n.id, n]));
   const groups = new Map(scene.groups.map((g) => [g.id, g]));
   /** How far each thing went; null once its size changed too. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Circle, Code2, Copy, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Type, Check, RectangleHorizontal } from "lucide-react";
+import { ArrowLeftRight, Circle, Code2, Copy, Diamond, FolderInput, FolderOutput, Group, MoveHorizontal, Palette as PaletteIcon, Pencil, Plus, Route, Shapes, Spline, Square, Cylinder, Trash2, Ungroup, MoveRight, Type, Check, RectangleHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -219,6 +219,7 @@ export function SelectionBar({ scene, kind, selection, box, actions, onRename, o
         {kind !== "sequence" && <Tool name="Both ways" pressed={arrow === "<->"} onClick={() => set({ arrow: "<->" })}><MoveHorizontal /></Tool>}
         <Colours value={e.color} onPick={(color) => set({ color })} />
         <Tool name="Reverse" onClick={() => set({ reverse: true })}><ArrowLeftRight /></Tool>
+        {(e.fromAt || e.toAt) && <Tool name="Straighten: let it find its own way" onClick={() => set({ fromAt: null, toAt: null, path: null })}><Route /></Tool>}
         <Divider />
         {remove}
       </Anchored>

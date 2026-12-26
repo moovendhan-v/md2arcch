@@ -1,4 +1,5 @@
 import { ANCHORS, type Anchor, type Direction } from "@/domain/dsl/types";
+import { bend, canBend, follow, STEP, stepsOf, type End } from "./bend";
 import { edgeLabel, groupHeader, TILE } from "./size";
 import type { Box, Point, Scene } from "./types";
 
@@ -91,11 +92,52 @@ export const anchorsOf = (s: Scene, id: string): (Point & { at: Anchor })[] =>
     return p ? [{ at, x: p.x, y: p.y }] : [];
   });
 
+const insideOf = (s: Scene) => {
+  const parent = new Map([...s.nodes, ...s.groups].map((x) => [x.id, x.parent]));
+  const inside = (id: string | undefined, group: string): boolean => !!id && (id === group || inside(parent.get(id), group));
+  return inside;
+};
+
+/** Where one end of a connection is when it is on this dot. A line to what is in a group leaves inwards. */
+function endAt(s: Scene, e: Pick<Edge, "from" | "to">, side: "from" | "to", at: Anchor): End | null {
+  const p = anchorAt(s, e[side], at);
+  return p && { ...p, out: insideOf(s)(side === "from" ? e.to : e.from, e[side]) ? (p.out + 2) % 4 : p.out };
+}
+
+/** What is written about a line that was moved by hand. */
+export interface Way {
+  fromAt: Anchor;
+  toAt: Anchor;
+  path: number[] | null;
+}
+
+/** One piece of a line moved sideways: where the line then goes, and how that is written. Null when it cannot go there. */
+export function bendEdge(s: Scene, e: Edge, piece: number, by: Point): { points: Point[]; way: Way } | null {
+  return canBend(e.points) && e.points[piece + 1] ? settle(s, e, bend(e.points, piece, by)) : null;
+}
+
+function settle(s: Scene, e: Edge, points: Point[]): { points: Point[]; way: Way } | null {
+  const near = (id: string, own: Anchor | undefined, p: Point, next: Point): Anchor => {
+    if (own) return own;
+    const flat = Math.abs(p.y - next.y) < 0.01;
+    const list = anchorsOf(s, id).filter((a) => /^(left|right)/.test(a.at) === flat);
+    return list.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a)).at;
+  };
+  const fromAt = near(e.from, e.fromAt, points[0], points[1]);
+  const toAt = near(e.to, e.toAt, points[points.length - 1], points[points.length - 2]);
+  const [a, b] = [endAt(s, e, "from", fromAt), endAt(s, e, "to", toAt)];
+  if (!a || !b) return null;
+  let path = stepsOf(points);
+  // Straight, but its ends are not on one line: it needs a corner on the way.
+  if (points.length === 2 && !follow(a, b, path)) path = [Math.round((a.out % 2 ? b.y - a.y : b.x - a.x) / 2 / STEP)];
+  const line = follow(a, b, path);
+  return line && { points: line, way: { fromAt, toAt, path: path.length ? path : null } };
+}
+
 const friends = (a: Edge, b: Edge) => a.dashed === b.dashed && a.color === b.color && (a.from === b.from || a.to === b.to);
 
 function find(s: Scene, e: Edge, others: Edge[], down: boolean, pinned = true): Point[] | null {
-  const parent = new Map([...s.nodes, ...s.groups].map((x) => [x.id, x.parent]));
-  const inside = (id: string | undefined, group: string): boolean => !!id && (id === group || inside(parent.get(id), group));
+  const inside = insideOf(s);
   const joints = (id: string, inward: boolean, at?: Anchor): Port[] => {
     const own = at && anchorAt(s, id, at);
     return own ? [{ ...own, out: inward ? (own.out + 2) % 4 : own.out, cost: 0 }] : ports(s, id, inward, down);
@@ -278,9 +320,12 @@ export function reroute(s: Scene, which: number[], direction: Direction) {
   };
   const todo = new Set(which);
   const placed = s.edges.filter((_, i) => !todo.has(i));
-  for (const i of which.toSorted((a, b) => far(s.edges[a]) - far(s.edges[b]))) {
+  for (const i of which.toSorted((a, b) => Number(!!s.edges[b].path) - Number(!!s.edges[a].path) || far(s.edges[a]) - far(s.edges[b]))) {
     const e = s.edges[i];
-    const points = find(s, e, placed, direction === "down") ?? (e.fromAt || e.toAt ? find(s, e, placed, direction === "down", false) : null);
+    const [from, to] = [e.fromAt && endAt(s, e, "from", e.fromAt), e.toAt && endAt(s, e, "to", e.toAt)];
+    // As it was drawn by hand, while that still fits between the two.
+    const own = e.path && from && to ? follow(from, to, e.path) : null;
+    const points = own ?? find(s, e, placed, direction === "down") ?? (e.fromAt || e.toAt ? find(s, e, placed, direction === "down", false) : null);
     // With no way around, a straight line still says what is joined.
     e.points = points ?? [middle(e.from), middle(e.to)];
     if (edgeLabel(e).width) e.labelAt = labelSpot(s, e, e.points, placed);

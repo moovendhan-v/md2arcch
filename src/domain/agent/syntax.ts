@@ -30,7 +30,7 @@ group aws "AWS Cloud" [icon: cloud, color: #f59e0b] {
 - A group (account, VPC, subnet, namespace) is \`group id "Label" [icon, color] { ... }\`. Groups nest. Connections may end at a group.
 - \`->\` is a call, \`-->\` is dashed for asynchronous work, \`<->\` goes both ways. \`: text\` adds a label. \`[color: #16a34a]\` at the end colours the line, to tell kinds of traffic apart.
 - A number in front shows the order of the flow, drawn as a badge: \`1.\`, \`2.\`, then \`3a.\` and \`3b.\` for what happens side by side. Along a chain it counts up. Number either the main flow or nothing.
-- Positions are worked out automatically. Do not write coordinates. \`move: +10-4\` in the brackets means a person dragged it there: keep it as it is, and never add one. The same goes for \`[from: right, to: top-left]\` at the end of a connection: the side a person chose for it.
+- Positions are worked out automatically. Do not write coordinates. \`move: +10-4\` in the brackets means a person dragged it there: keep it as it is, and never add one. The same goes for \`[from: right, to: top-left]\` at the end of a connection: the side a person chose for it, and for \`path: +5-12\` there: the way they drew its line.
 - In a sequence diagram each connection is a message, in order. In an erd diagram, tables are blocks:
 
 \`\`\`
